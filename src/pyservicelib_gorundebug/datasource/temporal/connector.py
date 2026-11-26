@@ -802,7 +802,6 @@ def _make_endpoint_activity(
     async def invoke_endpoint(envelope: EndpointEnvelope) -> EndpointResult:
         if (
             envelope.version != 1
-            or envelope.endpoint_id != registration.endpoint_id
             or not envelope.message_id
         ):
             raise ValueError(
@@ -814,7 +813,13 @@ def _make_endpoint_activity(
             raise RuntimeError(
                 f"Temporal endpoint {registration.endpoint_id} has no local Activity handler"
             )
-        fired = replace(envelope, fired_at_unix_nano=workflow_time_nanos())
+        # Activity type (connector/endpoint names) selected this registration.
+        # Endpoint numbers are local to each generated service, not wire IDs.
+        fired = replace(
+            envelope,
+            endpoint_id=registration.endpoint_id,
+            fired_at_unix_nano=workflow_time_nanos(),
+        )
         durable = DurableCallContext(
             fired.message_id,
             heartbeat=activity.heartbeat,

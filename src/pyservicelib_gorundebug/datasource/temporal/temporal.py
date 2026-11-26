@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import ExitStack
+from contextvars import ContextVar
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Protocol, cast
@@ -114,7 +115,12 @@ class _TemporalEndpointConsumer[Input, T, R, E](
             if tracing is not None
             else None
         )
-        self._pending: dict[str, asyncio.Future[R]] = {}
+        # Stream IDs correlate upstream work, not concurrent local invocations.
+        self._pending: dict[asyncio.Future[R], str] = {}
+        self._current_result: ContextVar[Optional[asyncio.Future[R]]] = ContextVar(
+            "temporal_endpoint_result", default=None
+        )
+        self._next_invocation = 0
         self._result_stream = stream.get_result_stream()
         if self._result_stream is not None:
             stream.set_result_consumer(_ResultConsumer(self))
@@ -128,8 +134,8 @@ class _TemporalEndpointConsumer[Input, T, R, E](
         if not stream_id:
             self.endpoint.on_missing_stream_id()
             return
-        pending = self._pending.get(stream_id)
-        if pending is None:
+        pending = self._current_result.get()
+        if pending is None or pending not in self._pending:
             self.endpoint.on_late_result(stream_id)
             return
         if pending.done():
@@ -155,6 +161,7 @@ class _TemporalEndpointConsumer[Input, T, R, E](
         started = self.endpoint.on_request_start()
         error: Optional[Exception] = None
         future: Optional[asyncio.Future[R]] = None
+        pending_token = None
         durable_span = False
         span = NOOP_SPAN
         try:
@@ -184,14 +191,12 @@ class _TemporalEndpointConsumer[Input, T, R, E](
                     scopes.enter_context(span.scoped())
                 try:
                     if self._result_stream is not None:
-                        if envelope.stream_id in self._pending:
-                            raise RuntimeError(
-                                f"Temporal endpoint {self.endpoint.name!r} already "
-                                f"has active execution {envelope.stream_id!r}"
-                            )
                         future = asyncio.get_running_loop().create_future()
-                        self._pending[envelope.stream_id] = future
-                        self.endpoint.on_pending_add(envelope.stream_id)
+                        self._next_invocation += 1
+                        metric_id = str(self._next_invocation)
+                        self._pending[future] = metric_id
+                        pending_token = self._current_result.set(future)
+                        self.endpoint.on_pending_add(metric_id)
                     await self._invoke(value)
                     if future is None:
                         return EndpointResult()
@@ -214,8 +219,10 @@ class _TemporalEndpointConsumer[Input, T, R, E](
             raise
         finally:
             if future is not None:
-                self._pending.pop(envelope.stream_id, None)
-                self.endpoint.on_pending_remove(envelope.stream_id)
+                metric_id = self._pending.pop(future)
+                if pending_token is not None:
+                    self._current_result.reset(pending_token)
+                self.endpoint.on_pending_remove(metric_id)
             if span is not NOOP_SPAN and not durable_span:
                 span.end()
             self.endpoint.on_request_end(started, error)

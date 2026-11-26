@@ -738,7 +738,8 @@ def test_scheduled_time_uses_temporal_schedule_workflow_id_suffix() -> None:
 
 
 @pytest.mark.asyncio
-async def test_on_demand_endpoint_runs_inside_activity_scope(monkeypatch) -> None:
+@pytest.mark.parametrize("sender_id", [11, 42])
+async def test_on_demand_endpoint_runs_inside_activity_scope(monkeypatch, sender_id) -> None:
     received: list[EndpointEnvelope] = []
     heartbeats: list[object] = []
     monkeypatch.setattr(
@@ -759,7 +760,7 @@ async def test_on_demand_endpoint_runs_inside_activity_scope(monkeypatch) -> Non
     )
     envelope = EndpointEnvelope(
         version=1,
-        endpoint_id=11,
+        endpoint_id=sender_id,
         message_id="item/42",
         stream_id="stream-1",
         priority=0,
@@ -769,6 +770,10 @@ async def test_on_demand_endpoint_runs_inside_activity_scope(monkeypatch) -> Non
     result = await function(envelope)
 
     assert received[0].scheduled is False
+    assert received[0].endpoint_id == 11
+    assert received[0].message_id == envelope.message_id
+    assert received[0].stream_id == envelope.stream_id
+    assert envelope.endpoint_id == sender_id
     assert result == EndpointResult(payload=b"accepted")
     assert heartbeats == ["accepted"]
     assert current_durable_call_context() is None
@@ -792,6 +797,23 @@ async def test_endpoint_activity_propagates_business_error() -> None:
     )
 
     with pytest.raises(RuntimeError, match="business failure"):
+        await function(envelope)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version,message_id", [(2, "job"), (1, "")])
+async def test_remote_endpoint_activity_rejects_invalid_envelope(version, message_id) -> None:
+    async def handler(_envelope: EndpointEnvelope) -> EndpointResult:
+        pytest.fail("invalid remote envelope reached the graph")
+
+    function = _make_endpoint_activity(
+        _EndpointRegistration(11, "temporal.endpoint.durable_job.v1", handler)
+    )
+    envelope = EndpointEnvelope(
+        version=version, endpoint_id=42, message_id=message_id,
+        stream_id="stream-1", priority=0, payload=b"value",
+    )
+    with pytest.raises(ValueError, match="invalid Temporal endpoint envelope"):
         await function(envelope)
 
 
@@ -871,13 +893,21 @@ async def test_temporal_activity_interceptor_extracts_native_headers() -> None:
 
 
 def test_remote_endpoint_activity_identity_uses_shared_connector_and_endpoint() -> None:
-    connector = Connector(7, _Environment())  # type: ignore[arg-type]
+    environment = _Environment()
+    environment.config.endpoint.temporal_execution_type = TemporalExecutionType.ACTIVITY
+    connector = Connector(7, environment)  # type: ignore[arg-type]
 
     connector.register_endpoint_submission(11)
 
     assert connector._endpoints[11].activity_type == (
         "temporal_main.endpoint.durable_job.v1"
     )
+    assert connector._endpoints[11].handler is None
+    snapshot = connector._workflow_endpoint_snapshot()
+    assert len(snapshot) == 1
+    assert snapshot[0].endpoint_id == 11
+    assert snapshot[0].activity_type == "temporal_main.endpoint.durable_job.v1"
+    assert snapshot[0].task_queue == "automation"
     assert connector._endpoints[11].handler is None
 
 
