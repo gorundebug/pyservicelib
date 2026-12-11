@@ -7,14 +7,14 @@ from collections.abc import Mapping
 from inspect import isawaitable
 from typing import Any, Protocol
 
-from .. import EndpointHandler, make_endpoint_consumer
-from ...runtime.common import Collect, Consumer, TypedQueryStream
+from .. import EndpointHandler, StreamContext, make_endpoint_consumer
+from ...runtime.common import Consumer, TypedQueryStream
 from ...runtime.context.request import request_context_error
 
 
-class S3Handler[HandlerState, T, R, E](EndpointHandler[HandlerState, R, E], Protocol):
-    async def build_request(self, state: HandlerState, value: T) -> Mapping[str, Any]: ...
-    async def handle_result(self, state: HandlerState, result: Mapping[str, Any], out: Collect[R]) -> None: ...
+class S3Handler[HandlerState, T, R, E](EndpointHandler[HandlerState, T, R, E], Protocol):
+    async def build_request(self, sc: StreamContext[T, R, E], state: HandlerState, value: T) -> Mapping[str, Any]: ...
+    async def handle_result(self, sc: StreamContext[T, R, E], state: HandlerState, result: Mapping[str, Any]) -> None: ...
 
 
 class GetObjectHandler[HandlerState, T, R, E](S3Handler[HandlerState, T, R, E], Protocol): pass
@@ -33,12 +33,12 @@ def _make_consumer[HandlerState, T, R, E](
     stream: TypedQueryStream[T, R, E], source: Any,
     handler: S3Handler[HandlerState, T, R, E], operation: str,
 ) -> Consumer[T]:
-    async def execute(state: HandlerState, value: T, out: Collect[R]) -> None:
+    async def execute(sc: StreamContext[T, R, E], state: HandlerState, value: T) -> None:
         from .connector import Connector
         client = source.client if isinstance(source, Connector) else source
         if client.meta.config.retries.get('total_max_attempts') != 1:
             raise ValueError('S3 Query requires total_max_attempts=1')
-        request = dict(await handler.build_request(state, value))
+        request = dict(await handler.build_request(sc, state, value))
         if operation == 'put_object':
             # A successful builder transfers ownership of its upload body.
             body = request.get('Body')
@@ -46,7 +46,7 @@ def _make_consumer[HandlerState, T, R, E](
                 _check_request()
                 result = await client.put_object(**request)
                 _check_request()
-                await handler.handle_result(state, result, out)
+                await handler.handle_result(sc, state, result)
                 _check_request()
             finally:
                 close = getattr(body, 'aclose', None) or getattr(body, 'close', None)
@@ -63,7 +63,7 @@ def _make_consumer[HandlerState, T, R, E](
                 _check_request()
                 truncated = page.get('IsTruncated', False)
                 next_token = page.get('NextContinuationToken')
-                await handler.handle_result(state, page, out)
+                await handler.handle_result(sc, state, page)
                 if truncated:
                     if not next_token or next_token == previous_token:
                         raise ValueError('S3 listing did not advance its continuation token')
@@ -74,11 +74,11 @@ def _make_consumer[HandlerState, T, R, E](
         if operation == 'get_object':
             async with result['Body']:
                 _check_request()
-                await handler.handle_result(state, result, out)
+                await handler.handle_result(sc, state, result)
                 _check_request()
         else:
             _check_request()
-            await handler.handle_result(state, result, out)
+            await handler.handle_result(sc, state, result)
             _check_request()
     return make_endpoint_consumer(stream, handler, execute)
 

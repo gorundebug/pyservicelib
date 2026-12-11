@@ -12,8 +12,8 @@ from sqlalchemy.engine import CursorResult, Row
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.sql import Executable
 
-from .. import EndpointHandler, make_endpoint_consumer
-from ...runtime.common import Collect, Consumer, TypedQueryStream
+from .. import EndpointHandler, StreamContext, make_endpoint_consumer
+from ...runtime.common import Consumer, TypedQueryStream
 from ...runtime.context.request import request_context_error
 
 
@@ -23,14 +23,14 @@ class Query:
     parameters: Mapping[str, Any] | None = None
 
 
-class RowsHandler[S, T, R, E](EndpointHandler[S, R, E], Protocol):
-    async def build_query(self, state: S, value: T) -> Query: ...
-    async def handle_row(self, state: S, row: Row[Any], out: Collect[R]) -> None: ...
+class RowsHandler[S, T, R, E](EndpointHandler[S, T, R, E], Protocol):
+    async def build_query(self, sc: StreamContext[T, R, E], state: S, value: T) -> Query: ...
+    async def handle_row(self, sc: StreamContext[T, R, E], state: S, row: Row[Any]) -> None: ...
 
 
-class ExecuteHandler[S, T, R, E](EndpointHandler[S, R, E], Protocol):
-    async def build_query(self, state: S, value: T) -> Query: ...
-    async def handle_result(self, state: S, result: CursorResult[Any], out: Collect[R]) -> None: ...
+class ExecuteHandler[S, T, R, E](EndpointHandler[S, T, R, E], Protocol):
+    async def build_query(self, sc: StreamContext[T, R, E], state: S, value: T) -> Query: ...
+    async def handle_result(self, sc: StreamContext[T, R, E], state: S, result: CursorResult[Any]) -> None: ...
 
 
 def _check_request() -> None:
@@ -51,8 +51,8 @@ def make_rows_endpoint_consumer[S, T, R, E](
     if isinstance(fetch_size, bool) or not isinstance(fetch_size, int) or fetch_size <= 0:
         raise ValueError("Query fetch_size must be a positive integer")
 
-    async def execute(state: S, value: T, out: Collect[R]) -> None:
-        query = await handler.build_query(state, value)
+    async def execute(sc: StreamContext[T, R, E], state: S, value: T) -> None:
+        query = await handler.build_query(sc, state, value)
         _check_request()
         async with engine.begin() as connection:
             async with connection.stream(
@@ -61,7 +61,7 @@ def make_rows_endpoint_consumer[S, T, R, E](
             ) as rows:
                 async for row in rows:
                     _check_request()
-                    await handler.handle_row(state, row, out)
+                    await handler.handle_row(sc, state, row)
                 _check_request()
 
     return make_endpoint_consumer(stream, handler, execute, operation_timeout_ms=operation_timeout_ms)
@@ -76,15 +76,15 @@ def make_execute_endpoint_consumer[S, T, R, E](
     Execute is for bounded command results. Use Rows for streaming selections.
     Result remains usable only for handle_result and closes before EndRequest.
     """
-    async def execute(state: S, value: T, out: Collect[R]) -> None:
-        query = await handler.build_query(state, value)
+    async def execute(sc: StreamContext[T, R, E], state: S, value: T) -> None:
+        query = await handler.build_query(sc, state, value)
         _check_request()
         result: CursorResult[Any] | None = None
         try:
             async with engine.begin() as connection:
                 result = await connection.execute(query.statement, query.parameters)
                 _check_request()
-            await handler.handle_result(state, result, out)
+            await handler.handle_result(sc, state, result)
         finally:
             if result is not None:
                 result.close()

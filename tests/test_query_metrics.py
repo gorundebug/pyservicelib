@@ -24,15 +24,15 @@ async def test_endpoint_metrics(mode):
     entered = 0
 
     class Handler:
-        async def begin_request(self, stream):
+        async def begin_request(self, sc):
             return BeginRequest(0)
-        async def end_request(self, stream, state, error, out, errors):
+        async def end_request(self, sc, error, state):
             assert (active() == 0 if mode == 'replay' else active() > 0)
             if mode not in ('partial', 'cancel'):
                 assert error is None
-            await out.out('completion')
+            await sc.collect('completion')
 
-    async def execute(state, value, out):
+    async def execute(sc, state, value):
         nonlocal entered
         if mode == 'concurrent':
             entered += 1
@@ -43,7 +43,7 @@ async def test_endpoint_metrics(mode):
         if mode == 'cancel':
             raise asyncio.CancelledError()
         if mode != 'empty':
-            await out.out('row')
+            await sc.collect('row')
         if mode == 'partial':
             raise ValueError('storage failure')
 

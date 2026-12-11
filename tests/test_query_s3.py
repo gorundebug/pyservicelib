@@ -57,24 +57,24 @@ async def test_native_s3_operations_and_cleanup(monkeypatch):
             upload = io.BytesIO(b'upload')
             ends = []
             class Handler:
-                async def begin_request(self, _): return BeginRequest(0)
-                async def build_request(self, state, value):
+                async def begin_request(self, sc): return BeginRequest(0)
+                async def build_request(self, sc, state, value):
                     if operation.startswith('list_'):
                         return {'Bucket': 'bucket', 'Prefix': operation,
                                 **({'ContinuationToken': 'next'} if operation == 'list_resume' else {})}
                     result = {'Bucket': 'bucket', 'Key': 'failure' if operation == 'delete_failure' else 'item'}
                     if operation == 'put_object': result['Body'] = upload
                     return result
-                async def handle_result(self, state, result, out):
+                async def handle_result(self, sc, state, result):
                     if 'Body' in result:
                         body = result['Body']
                         bodies.append(body)
                         if operation == 'get_failure': raise ValueError('mapper failed')
-                        await out.out(await body.read(3))
-                        await out.out(await body.read())
-                    elif operation.startswith('list_'): await out.out(result['Contents'][0]['Key'])
-                    else: await out.out('result')
-                async def end_request(self, stream, state, error, out, errors):
+                        await sc.collect(await body.read(3))
+                        await sc.collect(await body.read())
+                    elif operation.startswith('list_'): await sc.collect(result['Contents'][0]['Key'])
+                    else: await sc.collect('result')
+                async def end_request(self, sc, error, state):
                     assert all(body.raw_stream.closed for body in bodies)
                     if operation == 'put_object': assert upload.closed
                     ends.append(error)
@@ -175,29 +175,29 @@ async def test_native_s3_interruption_closes_resources_before_end(monkeypatch, m
         await connector.start(context)
         stream = Stream()
         class Handler:
-            async def begin_request(self, _): return BeginRequest('invocation')
-            async def build_request(self, state, value):
+            async def begin_request(self, sc): return BeginRequest('invocation')
+            async def build_request(self, sc, state, value):
                 request = {'Bucket': 'bucket'}
                 if mode != 'page_cancel': request['Key'] = 'object'
                 if mode == 'upload_cancel': request['Body'] = upload
                 return request
-            async def handle_result(self, state, result, out):
+            async def handle_result(self, sc, state, result):
                 if mode == 'page_cancel':
-                    await out.out(result['Contents'][0]['Key'])
+                    await sc.collect(result['Contents'][0]['Key'])
                     mapped_first.set()
                     return
                 body = result['Body']
                 bodies.append(body)
-                await out.out(await body.read(5))
+                await sc.collect(await body.read(5))
                 mapped_first.set()
                 await body.read()  # Deliberately incomplete native HTTP body.
-            async def end_request(self, _, state, error, out, errors):
+            async def end_request(self, sc, error, state):
                 assert state == 'invocation'
                 assert all(body.raw_stream.closed for body in bodies)
                 if mode == 'upload_cancel': assert upload.closed
                 order.append('end')
                 outcomes.append(error)
-                await out.out('finished')
+                await sc.collect('finished')
         operation = 'list_objects' if mode == 'page_cancel' else 'put_object' if mode == 'upload_cancel' else 'get_object'
         consumer = getattr(s3aws, f'make_{operation}_endpoint_consumer')(stream, connector, Handler())
         request_context = Context(timeout=timedelta(seconds=1)) if mode == 'body_deadline' else Context()
@@ -303,23 +303,23 @@ async def test_empty_missing_and_forbidden_remain_distinct(monkeypatch):
                 before = len(requests)
 
                 class Handler:
-                    async def begin_request(self, _): return BeginRequest(key)
-                    async def build_request(self, state, value):
+                    async def begin_request(self, sc): return BeginRequest(key)
+                    async def build_request(self, sc, state, value):
                         return {'Bucket': 'bucket', **({'Prefix': 'absent/'} if operation == 'list_objects' else {'Key': state})}
-                    async def handle_result(self, state, result, out):
+                    async def handle_result(self, sc, state, result):
                         assert state == 'empty'
                         if operation == 'get_object':
                             bodies.append(result['Body'])
                             assert await result['Body'].read() == b''
                         elif operation == 'head_object': assert result['ContentLength'] == 0
                         else: assert result.get('Contents', []) == []
-                        await out.out('empty-success')
-                    async def end_request(self, _, state, error, out, errors):
+                        await sc.collect('empty-success')
+                    async def end_request(self, sc, error, state):
                         ends.append(error)
                         assert all(body.raw_stream.closed for body in bodies)
                         if state == 'empty':
                             assert error is None
-                            await out.out('completed')
+                            await sc.collect('completed')
                         else:
                             assert error.response['ResponseMetadata']['HTTPStatusCode'] == (404 if state == 'missing' else 403)
 
@@ -377,9 +377,9 @@ async def test_large_native_body_streaming_and_cleanup(monkeypatch, mode):
     bodies, ends = [], []
     received = 0
     class Handler:
-        async def begin_request(self, _): return BeginRequest(0)
-        async def build_request(self, state, value): return {'Bucket': 'bucket', 'Key': 'large'}
-        async def handle_result(self, state, result, out):
+        async def begin_request(self, sc): return BeginRequest(0)
+        async def build_request(self, sc, state, value): return {'Bucket': 'bucket', 'Key': 'large'}
+        async def handle_result(self, sc, state, result):
             nonlocal received
             body = result['Body']
             bodies.append(body)
@@ -394,8 +394,8 @@ async def test_large_native_body_streaming_and_cleanup(monkeypatch, mode):
             while chunk := await body.read(32 * 1024):
                 assert chunk == b'x' * len(chunk)
                 received += len(chunk)
-            await out.out(received)
-        async def end_request(self, stream, state, error, out, errors):
+            await sc.collect(received)
+        async def end_request(self, sc, error, state):
             assert len(bodies) == 1 and bodies[0].raw_stream.closed
             ends.append(error)
     try:

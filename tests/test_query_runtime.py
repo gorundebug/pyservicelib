@@ -75,12 +75,12 @@ async def test_query_completion_precedes_task_pool_delivery():
         values.append(value)
     MapStream[int, int](MapStreamConfig(result_config), query, MapHandler(slow))
     class Handler:
-        async def begin_request(self, stream): return BeginRequest(None)
-        async def end_request(self, stream, state, error, out, errors):
+        async def begin_request(self, sc): return BeginRequest(None)
+        async def end_request(self, sc, error, state):
             assert error is None
             ended.append(True)
-            await out.out(99)
-    async def execute(state, value, out): await out.out(value)
+            await sc.collect(99)
+    async def execute(sc, state, value): await sc.collect(value)
     make_endpoint_consumer(query, Handler(), execute)
     context = Context(timedelta(seconds=3))
     await pool.start(context)

@@ -25,6 +25,33 @@ class Stream:
 
 
 class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_sdk_supplies_same_context_in_all_callbacks_without_request_state(self):
+        stream = Stream()
+        stream.config = SimpleNamespace(properties={'requestBudgetMs': 1000})
+        callbacks = []
+        def observe(sc, name):
+            self.assertIs(sc.stream, stream)
+            self.assertEqual(sc.stream.config.properties['requestBudgetMs'], 1000)
+            callbacks.append((name, id(sc)))
+        class Handler:
+            async def begin_request(self, sc):
+                observe(sc, 'begin')
+                return BeginRequest(None)
+            async def end_request(self, sc, error, state):
+                observe(sc, 'end')
+                self_case.assertIsNone(error)
+                self_case.assertIsNone(state)
+                await sc.collect('completion')
+        self_case = self
+        async def execute(sc, state, value):
+            observe(sc, 'execute')
+            self.assertIsNone(state)
+            await sc.collect(value)
+        await make_endpoint_consumer(stream, Handler(), execute).consume('row')
+        self.assertEqual([name for name, _ in callbacks], ['begin', 'execute', 'end'])
+        self.assertEqual(len({ident for _, ident in callbacks}), 1)
+        self.assertEqual(stream.values, ['row', 'completion'])
+
     async def test_late_cancellation_finalizes_after_cleanup_without_replay(self):
         import time
         for mode in ('signal', 'timeout'):
@@ -32,11 +59,11 @@ class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 stream, order, outcomes = Stream(), [], []
                 signal = asyncio.Event()
                 class Handler:
-                    async def begin_request(self, stream): return BeginRequest('state')
-                    async def end_request(self, stream, state, error, out, errors):
+                    async def begin_request(self, sc): return BeginRequest('state')
+                    async def end_request(self, sc, error, state):
                         order.append('end')
                         outcomes.append(error)
-                async def execute(state, value, out):
+                async def execute(sc, state, value):
                     try:
                         order.append('write')
                         if mode == 'signal': signal.set()
@@ -65,28 +92,28 @@ class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 stream = Stream()
                 calls = []
                 class Handler:
-                    async def begin_request(self, stream):
+                    async def begin_request(self, sc):
                         calls.append('begin')
                         return BeginRequest(41, failure if mode == 'begin' else None)
-                    async def end_request(self, stream, state, error, out, errors):
+                    async def end_request(self, sc, error, state):
                         calls.append('end')
                         self_case.assertEqual(state, 41)
                         self_case.assertEqual(request_stream_id.get(), 'parent')
                         if error is not None:
-                            await errors.out(error)
-                        await out.out('done')
+                            await sc.error_collect(error)
+                        await sc.collect('done')
                 self_case = self
-                async def execute(state, value, out):
+                async def execute(sc, state, value):
                     calls.append('execute')
                     self.assertEqual((state, value), (41, 42))
                     if mode == 'task_cancel':
                         raise asyncio.CancelledError()
                     if mode == 'empty':
                         return
-                    await out.out('row')
+                    await sc.collect('row')
                     if mode == 'partial':
                         raise failure
-                    await out.out('row')
+                    await sc.collect('row')
                 consumer = make_endpoint_consumer(stream, Handler(), execute)
                 signal = asyncio.Event()
                 if mode == 'cancel': signal.set()
@@ -113,15 +140,15 @@ class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
         order = []
 
         class Handler:
-            async def begin_request(self, stream):
+            async def begin_request(self, sc):
                 return BeginRequest('request')
-            async def end_request(self, stream, state, error, out, errors):
+            async def end_request(self, sc, error, state):
                 self_case.assertIsInstance(error, asyncio.CancelledError)
                 order.append('end')
-                await out.out('cancelled')
+                await sc.collect('cancelled')
 
         self_case = self
-        async def execute(state, value, out):
+        async def execute(sc, state, value):
             try:
                 started.set()
                 await waiting.wait()
@@ -145,15 +172,15 @@ class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 stream, order, outcomes = Stream(), [], []
                 parent_deadline = datetime.now(timezone.utc) + timedelta(milliseconds=inherited)
                 class Handler:
-                    async def begin_request(self, stream): return BeginRequest('state')
-                    async def end_request(self, stream, state, error, out, errors):
+                    async def begin_request(self, sc): return BeginRequest('state')
+                    async def end_request(self, sc, error, state):
                         order.append('end')
                         outcomes.append(error)
                         await asyncio.sleep(0)
-                        await out.out('done')
-                async def execute(state, value, out):
+                        await sc.collect('done')
+                async def execute(sc, state, value):
                     try:
-                        await out.out('first')
+                        await sc.collect('first')
                         await asyncio.Event().wait()
                     finally:
                         order.append('closed')
@@ -171,7 +198,7 @@ class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(outcomes[0], TimeoutError)
 
     async def test_operation_timeout_rejects_invalid_configuration(self):
-        async def execute(state, value, out): pass
+        async def execute(sc, state, value): pass
         for value in (-1, True, 1.5, '20'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 make_endpoint_consumer(Stream(), object(), execute, operation_timeout_ms=value)

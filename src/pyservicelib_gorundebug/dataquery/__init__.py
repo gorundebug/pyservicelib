@@ -9,7 +9,7 @@ from typing import Protocol
 from .metrics import EndpointMetrics
 from ..runtime.execution_policy import recording_enabled
 
-from ..runtime.common import Collect, CollectFunc, Consumer, Stream, TypedQueryStream
+from ..runtime.common import CollectFunc, Consumer, TypedQueryStream, SinkStreamContext as StreamContext
 from ..runtime.context.request import request_context_error, request_cancelled, request_deadline
 
 
@@ -63,25 +63,24 @@ class BeginRequest[S]:
     error: Exception | None = None
 
 
-class EndpointHandler[S, R, E](Protocol):
-    async def begin_request(self, stream: Stream) -> BeginRequest[S]: ...
+class EndpointHandler[S, T, R, E](Protocol):
+    async def begin_request(self, sc: StreamContext[T, R, E]) -> BeginRequest[S]: ...
 
     async def end_request(
-        self, stream: Stream, state: S | None, error: BaseException | None,
-        out: Collect[R], errors: Collect[E],
+        self, sc: StreamContext[T, R, E], error: BaseException | None, state: S | None,
     ) -> None:
-        """Map errors and optionally emit application completion via ordinary out.
+        """Map errors and optionally emit application completion via sc.collect.
 
         State is None only when begin_request raises before returning it.
-        Collectors must not be retained beyond this invocation.
+        The SDK supplies sc in every callback; do not retain it in request state.
         """
         ...
 
 
 class _EndpointConsumer[S, T, R, E](Consumer[T]):
     def __init__(
-        self, stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, R, E],
-        execute: Callable[[S, T, Collect[R]], Awaitable[None]],
+        self, stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, T, R, E],
+        execute: Callable[[StreamContext[T, R, E], S, T], Awaitable[None]],
         operation_timeout_ms: int = 0,
     ):
         self._metrics = EndpointMetrics(stream) if stream.environment.metrics.enabled else None
@@ -100,6 +99,7 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
             await self._stream.consume_result(result)
         out = CollectFunc[R](emit if started is not None else self._stream.consume_result)
         errors = CollectFunc[E](self._stream.error_stream.consume)
+        sc = StreamContext[T, R, E](self._stream, out, errors)
         state: S | None = None
         error: BaseException | None = None
         cancelled: asyncio.CancelledError | None = None
@@ -108,21 +108,21 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
             # Use the ambient SDK request context unchanged, including its deadline
             # and cancellation signal. Native adapters own interruptible driver I/O.
             try:
-                begun = await self._handler.begin_request(self._stream)
+                begun = await self._handler.begin_request(sc)
                 state, error = begun.state, begun.error
                 if error is None and (reason := request_context_error()) is not None:
                     error = RuntimeError(reason)
                     context_cancelled = True
                 if error is None:
                     async with _request_execution_scope(self._operation_timeout_ms):
-                        await self._execute(begun.state, value, out)
+                        await self._execute(sc, begun.state, value)
             except asyncio.CancelledError as exc:
                 error = cancelled = exc
             except Exception as exc:
                 error = exc
             # Adapter Execute must close its cursor/body before unwinding here.
             # No automatic completion result is generated.
-            await self._handler.end_request(self._stream, state, error, out, errors)
+            await self._handler.end_request(sc, error, state)
             if cancelled is not None:
                 raise cancelled
         finally:
@@ -131,8 +131,8 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
 
 
 def make_endpoint_consumer[S, T, R, E](
-    stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, R, E],
-    execute: Callable[[S, T, Collect[R]], Awaitable[None]],
+    stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, T, R, E],
+    execute: Callable[[StreamContext[T, R, E], S, T], Awaitable[None]],
     *, operation_timeout_ms: int = 0,
 ) -> Consumer[T]:
     """Bind native execution; resource startup/stop belongs to the connector.

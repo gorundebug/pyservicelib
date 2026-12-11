@@ -1379,13 +1379,13 @@ class StreamContext[T, R, E]:
 
 
 class SinkStreamContext[T, R, E]:
-    """Bundles the typed sink stream and collectors for datasink handlers."""
+    """Bundles a result-producing stream and collectors for sink/Query handlers."""
 
-    stream: "TypedSinkStreamWithResult[T, R, E]"
+    stream: "TypedStream[R]"
     _collect: Collect[R]
     _error_collect: Collect[E]
 
-    def __init__(self, stream: "TypedSinkStreamWithResult[T, R, E]",
+    def __init__(self, stream: "TypedStream[R]",
                  collect: Collect[R],
                  error_collect: Collect[E]):
         self.stream = stream

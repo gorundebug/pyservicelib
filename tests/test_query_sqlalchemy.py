@@ -59,8 +59,8 @@ class SQLAlchemyQueryTests(unittest.IsolatedAsyncioTestCase):
                         body=b'a\x00\xff', document={'value': [1, None, 'quoted"']})
                     stream, outcomes = Stream(), []
                     class Handler:
-                        async def begin_request(self, stream): return BeginRequest(None)
-                        async def build_query(self, state, value):
+                        async def begin_request(self, sc): return BeginRequest(None)
+                        async def build_query(self, sc, state, value):
                             if raw:
                                 statement = text('INSERT INTO query_builder_values '
                                     '(id,optional,amount,large,instant,uuid,body,document) VALUES '
@@ -68,14 +68,14 @@ class SQLAlchemyQueryTests(unittest.IsolatedAsyncioTestCase):
                                 statement = statement.bindparams(*[bindparam(c.name, type_=c.type) for c in table.columns])
                                 return Query(statement, value)
                             return Query(insert(table).values(**value).returning(*table.columns))
-                        async def handle_row(self, state, row, out):
-                            await out.out(dict(row._mapping))
+                        async def handle_row(self, sc, state, row):
+                            await sc.collect(dict(row._mapping))
                             if fail: raise ValueError('intentional mapper failure')
-                        async def end_request(self, stream, state, error, out, errors):
+                        async def end_request(self, sc, error, state):
                             outcomes.append(error)
                             owner.assertEqual(engine.sync_engine.pool.checkedout(), 0)
-                            if error is not None: await errors.out(error)
-                            await out.out('done')
+                            if error is not None: await sc.error_collect(error)
+                            await sc.collect('done')
                     await make_rows_endpoint_consumer(stream, engine, Handler(), fetch_size=1).consume(values)
                     self.assertEqual(stream.values, [values, 'done'])
                     self.assertEqual(len(outcomes), 1)
@@ -104,14 +104,14 @@ class SQLAlchemyQueryTests(unittest.IsolatedAsyncioTestCase):
                     entered.set()
                     await release.wait()
         class Handler:
-            async def begin_request(self, stream): return BeginRequest(None)
-            async def build_query(self, state, count):
+            async def begin_request(self, sc): return BeginRequest(None)
+            async def build_query(self, sc, state, count):
                 return Query(text('SELECT generate_series(1, :count)'), {'count': count})
-            async def handle_row(self, state, row, out):
+            async def handle_row(self, sc, state, row):
                 nonlocal mapped
                 mapped += 1
-                await out.out(row[0])
-            async def end_request(self, stream, state, error, out, errors):
+                await sc.collect(row[0])
+            async def end_request(self, sc, error, state):
                 nonlocal ends
                 ends += 1
                 owner.assertIsNone(error)
@@ -141,19 +141,19 @@ class SQLAlchemyQueryTests(unittest.IsolatedAsyncioTestCase):
                 stream = Stream()
                 calls = []
                 class Handler:
-                    async def begin_request(self, stream): return BeginRequest(42)
-                    async def build_query(self, state, count):
+                    async def begin_request(self, sc): return BeginRequest(42)
+                    async def build_query(self, sc, state, count):
                         owner.assertEqual(state, 42)
                         return Query(text('SELECT missing_column' if mode == 'sql_error' else 'SELECT generate_series(1, :count)'), {'count': count})
-                    async def handle_row(self, state, row, out):
-                        await out.out(row[0])
+                    async def handle_row(self, sc, state, row):
+                        await sc.collect(row[0])
                         if mode == 'partial': raise ValueError('mapping failure')
                         if mode == 'cancel': raise asyncio.CancelledError()
-                    async def end_request(self, stream, state, error, out, errors):
+                    async def end_request(self, sc, error, state):
                         calls.append('end')
                         owner.assertEqual(engine.sync_engine.pool.checkedout(), 0)
-                        if error is not None: await errors.out(error)
-                        await out.out('done')
+                        if error is not None: await sc.error_collect(error)
+                        await sc.collect('done')
                 consumer = make_rows_endpoint_consumer(stream, engine, Handler(), fetch_size=2)
                 if mode == 'cancel':
                     with self.assertRaises(asyncio.CancelledError): await consumer.consume(3)
@@ -167,18 +167,18 @@ class SQLAlchemyQueryTests(unittest.IsolatedAsyncioTestCase):
             await connection.execute(text('CREATE TEMP TABLE query_values (value integer)'))
         stream = Stream()
         class ExecuteHandler:
-            async def begin_request(self, stream): return BeginRequest(None)
-            async def build_query(self, state, value): return Query(text('INSERT INTO query_values VALUES (:value)'), {'value': value})
-            async def handle_result(self, state, result, out):
+            async def begin_request(self, sc): return BeginRequest(None)
+            async def build_query(self, sc, state, value): return Query(text('INSERT INTO query_values VALUES (:value)'), {'value': value})
+            async def handle_result(self, sc, state, result):
                 # A new borrow sees the committed value before output mapping.
                 async with engine.connect() as connection:
                     value = await connection.scalar(text('SELECT value FROM query_values'))
                 owner.assertEqual(value, 42)
-                await out.out(result.rowcount)
-            async def end_request(self, stream, state, error, out, errors):
+                await sc.collect(result.rowcount)
+            async def end_request(self, sc, error, state):
                 owner.assertIsNone(error)
                 owner.assertEqual(engine.sync_engine.pool.checkedout(), 0)
-                await out.out('done')
+                await sc.collect('done')
         await make_execute_endpoint_consumer(stream, engine, ExecuteHandler()).consume(42)
         self.assertEqual(stream.values, [1, 'done'])
 
@@ -193,12 +193,12 @@ class SQLAlchemyQueryTests(unittest.IsolatedAsyncioTestCase):
                 signal = asyncio.Event()
                 ends = []
                 class Handler:
-                    async def begin_request(self, stream): return BeginRequest(None)
-                    async def build_query(self, state, value):
+                    async def begin_request(self, sc): return BeginRequest(None)
+                    async def build_query(self, sc, state, value):
                         begun.set()
                         return Query(text('SELECT pg_sleep(10)'))
-                    async def handle_row(self, state, row, out): owner.fail('cancelled query emitted row')
-                    async def end_request(self, stream, state, error, out, errors):
+                    async def handle_row(self, sc, state, row): owner.fail('cancelled query emitted row')
+                    async def end_request(self, sc, error, state):
                         ends.append(error)
                         owner.assertEqual(engine.sync_engine.pool.checkedout(), 0)
                 deadline_token = request_deadline.set(datetime.now(timezone.utc) + timedelta(milliseconds=150) if mode == 'deadline' else None)
