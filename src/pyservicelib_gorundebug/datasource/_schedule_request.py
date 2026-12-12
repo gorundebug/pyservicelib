@@ -1,8 +1,8 @@
 """SDK-owned source lifecycle; adapters retain their native completion wait."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from typing import Protocol
+from collections.abc import Awaitable, Callable, Collection
+from typing import Any, Protocol
 
 from ..runtime.common import CollectFunc, StreamContext, TypedInputStream
 from ..runtime.context import Context
@@ -30,7 +30,12 @@ def _check_context(ctx: Context) -> None:
         raise TimeoutError("request deadline exceeded")
 
 
-async def wait_input_result[R](ctx: Context, result: asyncio.Future[R]) -> R:
+async def wait_input_result[R](
+    ctx: Context,
+    result: asyncio.Future[R],
+    *,
+    wait: Callable[..., Awaitable[tuple[Collection[asyncio.Future[Any]], Collection[asyncio.Future[Any]]]]] = asyncio.wait,
+) -> R:
     # A reply already delivered to Input wins over producer cleanup/cancellation.
     if result.done():
         return result.result()
@@ -47,7 +52,7 @@ async def wait_input_result[R](ctx: Context, result: asyncio.Future[R]) -> R:
     unsubscribe = ctx.add_cancel_callback(notify_cancelled)
     cancelled = asyncio.create_task(signal.wait())
     try:
-        done, _ = await asyncio.wait(
+        done, _ = await wait(
             (result, cancelled),
             timeout=ctx.time_left,
             return_when=asyncio.FIRST_COMPLETED,

@@ -9,6 +9,7 @@ from contextvars import ContextVar
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Literal
+from collections.abc import Callable
 
 from .context import Context
 
@@ -22,6 +23,18 @@ request_deadline: ContextVar[Optional[datetime]] = ContextVar('request_deadline'
 # (e.g. on HTTP client disconnect). Pool operations check this before accepting
 # or executing tasks — mirrors ctx.Err() check in Go's Delay().
 request_cancelled: ContextVar[Optional[asyncio.Event]] = ContextVar('request_cancelled', default=None)
+
+# Native runtimes bind their replay-safe clock at SDK entry, not in user state.
+_request_clock: ContextVar[Callable[[], datetime] | None] = ContextVar('request_clock', default=None)
+
+
+@contextmanager
+def request_clock_scope(clock: Callable[[], datetime]):
+    token = _request_clock.set(clock)
+    try:
+        yield
+    finally:
+        _request_clock.reset(token)
 
 
 class _ContextCancellationEvent(asyncio.Event):
@@ -80,9 +93,13 @@ def request_context_error() -> Optional[str]:
     deadline = request_deadline.get()
     if deadline is None:
         return None
-    now = datetime.now(
-        timezone.utc if deadline.tzinfo is not None else None
-    )
+    clock = _request_clock.get()
+    if clock is None:
+        now = datetime.now(timezone.utc if deadline.tzinfo is not None else None)
+    else:
+        now = clock()
+        if deadline.tzinfo is None:
+            now = now.replace(tzinfo=None)
     if deadline <= now:
         return "deadline exceeded"
     return None

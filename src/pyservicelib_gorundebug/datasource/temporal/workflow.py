@@ -44,6 +44,7 @@ from ...runtime.context import (
     request_stream_id,
 )
 from .._schedule_request import run_source_request, wait_input_result
+from ...runtime.context.request import request_clock_scope
 from ...runtime.schedule import normalize_temporal_priority, ScheduleEndpointFunction, ScheduleBackend, new_schedule_trigger
 from ...runtime.environment.tracing.tracing import EndpointTracingEnvironment
 from ...runtime.environment.tracing import (
@@ -548,6 +549,7 @@ async def _execute_workflow_graph_endpoint(
     cancelled_token = request_cancelled.set(asyncio.Event())
     tracing = getattr(environment, "tracing", None)
     with ExitStack() as scopes:
+        scopes.enter_context(request_clock_scope(workflow.now))
         if tracing is not None:
             carrier = current_workflow_carrier()
             remote_sampled = scopes.enter_context(
@@ -568,7 +570,7 @@ async def _execute_workflow_graph_endpoint(
             async def complete(work: Context) -> EndpointResult:
                 observation = asyncio.create_task(environment.wait_for_completion(result))
                 try:
-                    value = await wait_input_result(work, observation)
+                    value = await wait_input_result(work, observation, wait=workflow.wait)
                     if result is None:
                         return EndpointResult()
                     if result_stream is None:
