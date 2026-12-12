@@ -272,7 +272,8 @@ class _NetHTTPSinkEndpointConsumer[HandlerState, T, R, E](Consumer[T], OutputEnd
                 component_name=self._component_name,
             )
         start_time = ep.on_request_start()
-        end_err: Optional[Exception] = None
+        end_err: BaseException | None = None
+        began = False
         response_status: Optional[str] = None
         response_body_size: Optional[int] = None
         req: Optional[Requester] = None
@@ -285,6 +286,7 @@ class _NetHTTPSinkEndpointConsumer[HandlerState, T, R, E](Consumer[T], OutputEnd
             try:
                 try:
                     handler_state = await self._handler.begin_request(self._sc)
+                    began = True
                 except Exception as err:
                     ep.on_begin_request_failed(err)
                     if span is not None and span is not NOOP_SPAN:
@@ -303,7 +305,6 @@ class _NetHTTPSinkEndpointConsumer[HandlerState, T, R, E](Consumer[T], OutputEnd
                         span_error(span, err)
                         span.add_event("consume_message.error", string_attr("error", str(err)))
                     end_err = err
-                    await self._handler.end_request(self._sc, err, handler_state)
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("consume_message")
@@ -332,7 +333,6 @@ class _NetHTTPSinkEndpointConsumer[HandlerState, T, R, E](Consumer[T], OutputEnd
                         span_error(span, e)
                         span.add_event("http_call.error", string_attr("error", str(e)))
                     end_err = e
-                    await self._handler.end_request(self._sc, e, handler_state)
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("http_call")
@@ -346,15 +346,24 @@ class _NetHTTPSinkEndpointConsumer[HandlerState, T, R, E](Consumer[T], OutputEnd
                             span_error(span, err)
                             span.add_event("handle_response.error", string_attr("error", str(err)))
                         end_err = err
-                        await self._handler.end_request(self._sc, err, handler_state)
                         return
 
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("handle_response")
-                await self._handler.end_request(self._sc, None, handler_state)
+            except BaseException as err:
+                end_err = err
+                raise
             finally:
-                if span_scope is not None:
-                    span_scope.__exit__(*sys.exc_info())
+                try:
+                    if began:
+                        await self._handler.end_request(self._sc, end_err, handler_state)
+                except BaseException as err:
+                    if end_err is None:
+                        end_err = err
+                    raise
+                finally:
+                    if span_scope is not None:
+                        span_scope.__exit__(*sys.exc_info())
         finally:
             ep.on_request_end(
                 start_time,

@@ -76,15 +76,13 @@ async def run_source_request[State, T, R, E, Result](
 ) -> Result:
     owner = parent.child()
     ctx = owner
-    accepting = True
+    began = False
 
     async def emit(value: T) -> None:
-        if accepting:
-            await stream.consume(value)
+        await stream.consume(value)
 
     async def emit_error(value: E) -> None:
-        if accepting:
-            await stream.error_stream.consume(value)
+        await stream.error_stream.consume(value)
 
     sc = StreamContext(
         stream, stream.get_result_stream(), CollectFunc(emit), CollectFunc(emit_error)
@@ -98,6 +96,7 @@ async def run_source_request[State, T, R, E, Result](
             if not isinstance(work, Context):
                 raise TypeError("BeginRequest must return the received Context or its child")
             ctx = work
+            began = True
             with request_context_scope(ctx):
                 _check_context(ctx)
                 await consume(ctx, sc, state)
@@ -106,10 +105,10 @@ async def run_source_request[State, T, R, E, Result](
             failure = error
             if isinstance(error, asyncio.CancelledError):
                 owner.cancel()
-        accepting = False
         try:
             with request_context_scope(ctx):
-                await handler.end_request(ctx, sc, failure, state)
+                if began:
+                    await handler.end_request(ctx, sc, failure, state)
         except BaseException as cleanup:
             failure = (
                 cleanup

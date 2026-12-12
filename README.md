@@ -265,3 +265,8 @@ Pulsar adapters use Apache pulsar-client 3.13.0's public asyncio API, explicit
 individual ACK/NACK, typed async delivery outcomes and deadline-bounded lifecycle.
 See [the Pulsar SDK contract](docs/pulsar.md) for resource-policy prerequisites,
 configuration, native acceptance and remaining deployment gates.
+
+## Endpoint lifecycle
+
+[Endpoint lifecycle](docs/endpoint-lifecycle.md) describes Begin rejection, successful completion, result callbacks,
+Query resources, asynchronous delivery and bounded shutdown across connectors.

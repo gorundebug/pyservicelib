@@ -309,7 +309,8 @@ class _AIOKafkaEndpointConsumer[HandlerState, T, R](Consumer[T], OutputEndpointC
                 component_name=self._component_name,
             )
         start_time: Optional[float] = None
-        end_err: Optional[Exception] = None
+        end_err: BaseException | None = None
+        began = False
         span_scope = None
         if span is not NOOP_SPAN:
             span_scope = span.scoped()
@@ -318,6 +319,7 @@ class _AIOKafkaEndpointConsumer[HandlerState, T, R](Consumer[T], OutputEndpointC
             try:
                 try:
                     handler_state = self._handler.begin_request(stream)
+                    began = True
                 except Exception as err:
                     ep.on_begin_request_failed(err)
                     if span is not None and span is not NOOP_SPAN:
@@ -376,16 +378,25 @@ class _AIOKafkaEndpointConsumer[HandlerState, T, R](Consumer[T], OutputEndpointC
                     await self._handler.consume_message(stream, handler_state, value, msg)
                     if span is not None and span is not NOOP_SPAN:
                         span.add_event("consume_message")
-                    await self._handler.end_request(stream, None, handler_state)
                 except Exception as err:
                     if span is not None and span is not NOOP_SPAN:
                         span_error(span, err)
                         span.add_event("consume_message.error", string_attr("error", str(err)))
                     end_err = err
-                    await self._handler.end_request(stream, err, handler_state)
+            except BaseException as err:
+                end_err = err
+                raise
             finally:
-                if span_scope is not None:
-                    span_scope.__exit__(*sys.exc_info())
+                try:
+                    if began:
+                        await self._handler.end_request(stream, end_err, handler_state)
+                except BaseException as err:
+                    if end_err is None:
+                        end_err = err
+                    raise
+                finally:
+                    if span_scope is not None:
+                        span_scope.__exit__(*sys.exc_info())
         finally:
             if start_time is not None:
                 ep.on_request_end(start_time, end_err)

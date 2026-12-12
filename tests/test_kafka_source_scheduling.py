@@ -199,10 +199,13 @@ async def test_partition_backlog_does_not_allocate_a_task_per_record() -> None:
     gates = [asyncio.Event(), asyncio.Event()]
     started = [asyncio.Event(), asyncio.Event()]
     seen: list[list[int]] = [[], []]
+    drained = asyncio.Event()
     async def request(record):
         started[record.partition].set()
         await gates[record.partition].wait()
         seen[record.partition].append(record.offset)
+        if record.partition == 1 and len(seen[1]) == 100:
+            drained.set()
     scheduler._endpoint_request = request
     for offset in range(100):
         for partition in range(2):
@@ -210,7 +213,7 @@ async def test_partition_backlog_does_not_allocate_a_task_per_record() -> None:
     await asyncio.gather(*(event.wait() for event in started))
     assert len(scheduler._message_tasks) == 2
     gates[1].set()
-    await asyncio.sleep(.01)
+    await asyncio.wait_for(drained.wait(), timeout=3)
     assert seen[1] == list(range(100))
     assert not seen[0]
     gates[0].set()

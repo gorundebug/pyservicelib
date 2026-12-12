@@ -205,18 +205,24 @@ class _TemporalSinkConsumer[HandlerState, T, R, E](
                     if self._emit_result is None:
                         raise RuntimeError("Temporal result consumer is not configured")
                     await self._emit_result(result_value)
-        except Exception as exc:
+        except BaseException as exc:
             error = exc
             if span is not NOOP_SPAN:
                 span_error(span, exc)
             raise
         finally:
-            if begun:
-                await self._handler.end_request(self._stream, error, cast(HandlerState, state))
-            if span is not NOOP_SPAN:
-                span.end()
-            self.endpoint.on_request_end(started, error)
-            self._datasink.leave(active_task)
+            try:
+                if begun:
+                    await self._handler.end_request(self._stream, error, cast(HandlerState, state))
+            except BaseException as exc:
+                if error is None:
+                    error = exc
+                raise
+            finally:
+                if span is not NOOP_SPAN:
+                    span.end()
+                self.endpoint.on_request_end(started, error)
+                self._datasink.leave(active_task)
 
 
 def _get_or_create_datasink(

@@ -71,7 +71,7 @@ class EndpointHandler[S, T, R, E](Protocol):
     ) -> None:
         """Map errors and optionally emit application completion via sc.collect.
 
-        State is None only when begin_request raises before returning it.
+        Called only after successful begin_request; failed begin owns partial cleanup.
         The SDK supplies sc in every callback; do not retain it in request state.
         """
         ...
@@ -104,12 +104,14 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
         error: BaseException | None = None
         cancelled: asyncio.CancelledError | None = None
         context_cancelled = False
+        began = False
         try:
             # Use the ambient SDK request context unchanged, including its deadline
             # and cancellation signal. Native adapters own interruptible driver I/O.
             try:
                 begun = await self._handler.begin_request(sc)
                 state, error = begun.state, begun.error
+                began = error is None
                 if error is None and (reason := request_context_error()) is not None:
                     error = RuntimeError(reason)
                     context_cancelled = True
@@ -122,7 +124,8 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
                 error = exc
             # Adapter Execute must close its cursor/body before unwinding here.
             # No automatic completion result is generated.
-            await self._handler.end_request(sc, error, state)
+            if began:
+                await self._handler.end_request(sc, error, state)
             if cancelled is not None:
                 raise cancelled
         finally:

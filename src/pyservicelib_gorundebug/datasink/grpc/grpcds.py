@@ -139,16 +139,16 @@ _NOP_RESULT_CONTEXT = _NopResultContext()
 class _DoneResultContext:
     __slots__ = ("_future",)
 
-    _future: asyncio.Future[None]
+    _future: asyncio.Future[BaseException | None]
 
     def __init__(self):
         self._future = asyncio.get_running_loop().create_future()
 
-    def done(self) -> None:
+    def done(self, error: BaseException | None = None) -> None:
         if not self._future.done():
-            self._future.set_result(None)
+            self._future.set_result(error)
 
-    async def wait(self) -> Optional[Exception]:
+    async def wait(self) -> BaseException | None:
         cancelled = request_cancelled.get()
         cancellation_task = (
             asyncio.create_task(cancelled.wait()) if cancelled is not None else None
@@ -162,7 +162,7 @@ class _DoneResultContext:
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if self._future in completed:
-                return None
+                return self._future.result()
             if cancellation_task is not None and cancellation_task in completed:
                 return RuntimeError("request cancelled")
             return TimeoutError("deadline exceeded")
@@ -470,11 +470,13 @@ class _NoStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
             span_scope.__enter__()
         ep = self._endpoint
         start_time = ep.on_request_start()
-        end_err: Optional[Exception] = None
+        end_err: BaseException | None = None
+        began = False
         try:
             try:
                 try:
                     handler_state = await self._begin()
+                    began = True
                 except Exception as err:
                     ep.on_begin_request_failed(err)
                     if span is not None and span is not NOOP_SPAN:
@@ -494,7 +496,6 @@ class _NoStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         span_error(span, err)
                         span.add_event("consume_message.error", string_attr("error", str(err)))
                     end_err = err
-                    await self._end(err, handler_state)
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("consume_message")
@@ -504,7 +505,6 @@ class _NoStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                     if span is not NOOP_SPAN:
                         span_error(span, e)
                     end_err = e
-                    await self._end(e, handler_state)
                     return
 
                 stream_id_token = request_stream_id.set(new_stream_id())
@@ -521,7 +521,6 @@ class _NoStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         span_error(span, e)
                         span.add_event("grpc_call.error", string_attr("error", str(e)))
                     end_err = e
-                    await self._end(e, handler_state)
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("grpc_call")
@@ -533,15 +532,24 @@ class _NoStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         span_error(span, err)
                         span.add_event("handle_response.error", string_attr("error", str(err)))
                     end_err = err
-                    await self._end(err, handler_state)
                     return
 
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("handle_response")
-                await self._end(None, handler_state)
+            except BaseException as err:
+                end_err = err
+                raise
             finally:
-                if span_scope is not None:
-                    span_scope.__exit__(*sys.exc_info())
+                try:
+                    if began:
+                        await self._end(end_err, handler_state)
+                except BaseException as err:
+                    if end_err is None:
+                        end_err = err
+                    raise
+                finally:
+                    if span_scope is not None:
+                        span_scope.__exit__(*sys.exc_info())
         finally:
             ep.on_request_end(start_time, end_err)
             if span is not NOOP_SPAN:
@@ -574,11 +582,13 @@ class _ServerStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
             )
         ep = self._endpoint
         start_time = ep.on_request_start()
-        end_err: Optional[Exception] = None
+        end_err: BaseException | None = None
+        began = False
         try:
             with span.scoped() if span is not NOOP_SPAN else _NOOP_SCOPE:
                 try:
                     handler_state = await self._begin()
+                    began = True
                 except Exception as err:
                     ep.on_begin_request_failed(err)
                     if span is not None and span is not NOOP_SPAN:
@@ -598,7 +608,6 @@ class _ServerStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         span_error(span, err)
                         span.add_event("consume_message.error", string_attr("error", str(err)))
                     end_err = err
-                    await self._end(err, handler_state)
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("consume_message")
@@ -608,7 +617,6 @@ class _ServerStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                     if span is not NOOP_SPAN:
                         span_error(span, e)
                     end_err = e
-                    await self._end(e, handler_state)
                     return
 
                 stream_id_token = request_stream_id.set(new_stream_id())
@@ -625,7 +633,6 @@ class _ServerStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         span_error(span, e)
                         span.add_event("grpc_call.error", string_attr("error", str(e)))
                     end_err = e
-                    await self._end(e, handler_state)
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("grpc_call")
@@ -641,7 +648,6 @@ class _ServerStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         if span is not NOOP_SPAN:
                             span_error(span, err)
                             span.add_event("recv.error", string_attr("error", str(err)))
-                        await self._end(err, handler_state)
                         return
                     try:
                         await self._handler.handle_response(self._sc, handler_state, resp)
@@ -650,16 +656,25 @@ class _ServerStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                             span_error(span, err)
                             span.add_event("handle_response.error", string_attr("error", str(err)))
                         end_err = err
-                        await self._end(err, handler_state)
                         return
 
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("eof")
-                await self._end(None, handler_state)
+        except BaseException as err:
+            end_err = err
+            raise
         finally:
-            ep.on_request_end(start_time, end_err)
-            if span is not NOOP_SPAN:
-                span.end()
+            try:
+                if began:
+                    await self._end(end_err, handler_state)
+            except BaseException as err:
+                if end_err is None:
+                    end_err = err
+                raise
+            finally:
+                ep.on_request_end(start_time, end_err)
+                if span is not NOOP_SPAN:
+                    span.end()
 
 
 class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
@@ -708,7 +723,7 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
             with span.scoped() if span is not NOOP_SPAN else _NOOP_SCOPE:
                 try:
                     handler_state = await self._begin()
-                except Exception as err:
+                except BaseException as err:
                     cell.closing = True
                     cell.error = err
                     cell.ready.set()
@@ -723,6 +738,8 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                                 span.end()
                         finally:
                             _drop_reservation(self._pending, stream_id, cell)
+                    if isinstance(err, asyncio.CancelledError):
+                        raise
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("begin_request")
@@ -737,7 +754,7 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         )
                     finally:
                         request_stream_id.reset(stream_id_token)
-                except Exception as e:
+                except BaseException as e:
                     # Publish failure before calling user code: EndRequest may
                     # reenter this consumer with the same correlation ID.
                     cell.closing = True
@@ -757,6 +774,8 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                                     span.end()
                             finally:
                                 _drop_reservation(self._pending, stream_id, cell)
+                    if isinstance(e, asyncio.CancelledError):
+                        raise
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("grpc_call")
@@ -802,11 +821,13 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                     )
                     if session.span is not None and session.span is not NOOP_SPAN:
                         session.span.add_event("consume_message")
-                except Exception as err:
+                except BaseException as err:
                     if session.span is not None and session.span is not NOOP_SPAN:
                         span_error(session.span, err)
                         session.span.add_event("consume_message.error", string_attr("error", str(err)))
-                    session.done_ctx.done()
+                    session.done_ctx.done(err)
+                    if isinstance(err, asyncio.CancelledError):
+                        raise
 
     async def _complete(
         self,
@@ -817,7 +838,7 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
     ) -> None:
         ep = self._endpoint
         span = session.span
-        end_err: Optional[Exception] = None
+        end_err: BaseException | None = None
         try:
             with span.scoped() if span is not NOOP_SPAN else _NOOP_SCOPE:
                 end_err = await session.done_ctx.wait()
@@ -855,14 +876,27 @@ class _ClientStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                             if span is not NOOP_SPAN:
                                 span_error(span, err)
                                 span.add_event("handle_response.error", string_attr("error", str(err)))
-                    await self._end(end_err, session.handler_state)
+        except BaseException as error:
+            end_err = error
+            raise
         finally:
+            cell.closing = True
+            session.sender.close()
             try:
-                ep.on_request_end(start_time, end_err)
-                if span is not NOOP_SPAN:
-                    span.end()
+                async with session.lifetime.write_lock():
+                    session.finished = True
+                    await self._end(end_err, session.handler_state)
+            except BaseException as error:
+                if end_err is None:
+                    end_err = error
+                raise
             finally:
-                _drop_reservation(self._pending, stream_id, cell)
+                try:
+                    ep.on_request_end(start_time, end_err)
+                    if span is not NOOP_SPAN:
+                        span.end()
+                finally:
+                    _drop_reservation(self._pending, stream_id, cell)
 
 
 class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
@@ -912,7 +946,7 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
             with span.scoped() if span is not NOOP_SPAN else _NOOP_SCOPE:
                 try:
                     handler_state = await self._begin()
-                except Exception as err:
+                except BaseException as err:
                     cell.closing = True
                     cell.error = err
                     cell.ready.set()
@@ -927,6 +961,8 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                                 span.end()
                         finally:
                             _drop_reservation(self._pending, stream_id, cell)
+                    if isinstance(err, asyncio.CancelledError):
+                        raise
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("begin_request")
@@ -941,7 +977,7 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                         )
                     finally:
                         request_stream_id.reset(stream_id_token)
-                except Exception as e:
+                except BaseException as e:
                     # Publish failure before calling user code: EndRequest may
                     # reenter this consumer with the same correlation ID.
                     cell.closing = True
@@ -961,6 +997,8 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                                     span.end()
                             finally:
                                 _drop_reservation(self._pending, stream_id, cell)
+                    if isinstance(e, asyncio.CancelledError):
+                        raise
                     return
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("grpc_call")
@@ -1009,11 +1047,13 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                     )
                     if session.span is not None and session.span is not NOOP_SPAN:
                         session.span.add_event("consume_message")
-                except Exception as err:
+                except BaseException as err:
                     if session.span is not None and session.span is not NOOP_SPAN:
                         span_error(session.span, err)
                         session.span.add_event("consume_message.error", string_attr("error", str(err)))
-                    session.done_ctx.done()
+                    session.done_ctx.done(err)
+                    if isinstance(err, asyncio.CancelledError):
+                        raise
 
     async def _recv_loop(self, session: "_BidiStreamingSession") -> Optional[Exception]:
         span = session.span
@@ -1076,7 +1116,7 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
     ) -> None:
         ep = self._endpoint
         span = session.span
-        recv_err: Optional[Exception] = None
+        recv_err: BaseException | None = None
         receive_finished: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         close_task = asyncio.create_task(self._close_send(session, receive_finished))
         self._close_tasks.add(close_task)
@@ -1091,17 +1131,30 @@ class _BidiStreamingSinkConsumer[HandlerState, ReqT, ResR, T, R, E](
                     if recv_err is not None:
                         if span is not None and span is not NOOP_SPAN:
                             span_error(span, recv_err)
-                    await self._end(recv_err, session.handler_state)
+        except BaseException as error:
+            recv_err = error
+            raise
         finally:
+            cell.closing = True
+            session.sender.close()
             try:
-                ep.on_request_end(start_time, recv_err)
-                if span is not None and span is not NOOP_SPAN:
-                    span.end()
+                async with session.lifetime.write_lock():
+                    session.finished = True
+                    await self._end(recv_err, session.handler_state)
+            except BaseException as error:
+                if recv_err is None:
+                    recv_err = error
+                raise
             finally:
                 try:
-                    _drop_reservation(self._pending, stream_id, cell)
+                    ep.on_request_end(start_time, recv_err)
+                    if span is not None and span is not NOOP_SPAN:
+                        span.end()
                 finally:
-                    receive_finished.set_result(None)
+                    try:
+                        _drop_reservation(self._pending, stream_id, cell)
+                    finally:
+                        receive_finished.set_result(None)
 
 
 # ---------------------------------------------------------------------------

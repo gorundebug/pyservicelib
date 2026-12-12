@@ -128,10 +128,10 @@ class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 finally:
                     request_stream_id.reset(stream_token)
                     request_cancelled.reset(token)
-                self.assertEqual(calls.count('end'), 1)
+                self.assertEqual(calls.count('end'), 0 if mode == 'begin' else 1)
                 self.assertEqual('execute' in calls, mode not in ('begin', 'cancel'))
-                self.assertEqual(stream.values, ['row', 'row', 'done'] if mode == 'many' else ['row', 'done'] if mode == 'partial' else ['done'])
-                self.assertEqual(len(stream.error_stream.values), 0 if mode in ('empty', 'many') else 1)
+                self.assertEqual(stream.values, [] if mode == 'begin' else ['row', 'row', 'done'] if mode == 'many' else ['row', 'done'] if mode == 'partial' else ['done'])
+                self.assertEqual(len(stream.error_stream.values), 0 if mode in ('empty', 'many', 'begin') else 1)
 
     async def test_task_cancellation_closes_adapter_before_end_request(self):
         stream = Stream()

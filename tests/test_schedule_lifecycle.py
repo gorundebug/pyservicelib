@@ -97,7 +97,8 @@ async def test_schedule_waits_for_actual_queued_result_and_supplies_context_ever
         async def end_request(self, ctx, sc, error, state):
             check(sc)
             assert error is None and state == 42
-            await sc.collect(99)  # Cannot reopen graph admission during cleanup.
+            with request_context_scope(owner):
+                await sc.collect(99)  # Completion uses the caller lifetime, not the released child.
             ends.append(state)
             ctx.cancel()
 
@@ -123,7 +124,7 @@ async def test_schedule_waits_for_actual_queued_result_and_supplies_context_ever
         progress.cancel()
         await asyncio.gather(task, progress, return_exceptions=True)
         await pool.stop(owner)
-    assert delivered == [7] and ends == [42]
+    assert delivered == [7, 99] and ends == [42]
     assert not owner.cancelled
     assert request_deadline.get() is prior_deadline
     assert request_cancelled.get() is prior_cancel
@@ -163,7 +164,7 @@ async def test_schedule_failure_and_cancellation_finalize_once(mode):
     with_stream_id(mode)
     with pytest.raises((RuntimeError, TimeoutError, asyncio.CancelledError)):
         await consumer.on_trigger(owner, trigger)
-    assert len(ends) == 1
+    assert len(ends) == (0 if mode == "begin" else 1)
     assert len(consumes) == (0 if mode in ("begin", "deadline") else 1)
     assert not owner.cancelled and not consumer._pending
 

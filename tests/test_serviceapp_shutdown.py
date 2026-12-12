@@ -249,14 +249,14 @@ async def test_service_timeout_keeps_client_until_query_finalizer_returns(caller
         async def stop(self, ctx): events.append('client-closed')
     class Handler:
         async def begin_request(self, stream): return BeginRequest(0)
-        async def end_request(self, stream, state, error, out, errors):
+        async def end_request(self, stream, error, state):
             assert isinstance(error, asyncio.CancelledError)
             events.append('end-entered')
             finalizing.set()
             await release.wait()
-            await out.out('completion')
+            await stream.collect('completion')
             events.append('end-finished')
-    async def execute(state, value, out):
+    async def execute(stream, state, value):
         entered.set()
         try: await asyncio.Event().wait()
         finally: events.append('operation-cleanup')
