@@ -5,6 +5,7 @@
 
 from .environment import (
     AdmissionLifecycle as AdmissionLifecycle,
+    ConfigListener as ConfigListener,
     Lifecycle as Lifecycle,
     ServiceDependency as ServiceDependency,
     ServiceEnvironment as ServiceEnvironment,

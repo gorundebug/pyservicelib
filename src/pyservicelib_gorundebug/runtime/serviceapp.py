@@ -193,6 +193,7 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
     def reload_config(self, cfg: Config) -> None:
         self._config = cfg.config
         self.on_config_reloaded()
+        self._notify_config_listeners(self._config)
 
     def on_config_reloaded(self) -> None:
         pass
@@ -593,6 +594,7 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
             self._log.warn("service shutdown wait timed out")
 
     async def _stop_in_order(self, ctx: Context) -> None:
+        self._close_config_listeners()
 
         # Phase 1: close network admission and let already accepted HTTP/gRPC
         # requests finish while their endpoint state, graph pools and sinks are
