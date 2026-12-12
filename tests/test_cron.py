@@ -9,7 +9,7 @@ from pyservicelib_gorundebug.datasource.cron.apscheduler import (
     _portable_cron_trigger,
 )
 from pyservicelib_gorundebug.runtime.context.request import with_stream_id
-from pyservicelib_gorundebug.runtime.common import CollectFunc
+from pyservicelib_gorundebug.runtime.context import Context
 from pyservicelib_gorundebug.runtime.schedule import (
     ScheduleBackend,
     new_schedule_trigger,
@@ -67,20 +67,26 @@ async def test_cron_source_waits_for_correlated_pipeline_result() -> None:
     invoked = asyncio.Event()
 
     class Function:
-        async def on_trigger(self, trigger: Any, out: Any) -> None:
+        async def begin_request(self, ctx, sc):
+            return ctx, None
+
+        async def end_request(self, ctx, sc, error, state):
+            pass
+
+        async def consume_message(self, ctx, sc, state, trigger: Any) -> None:
             del trigger
-            await out.out("work")
+            await sc.collect("work")
             invoked.set()
 
     stream = Stream()
-    consumer: _CronEndpointConsumer[Any, str, Any] = _CronEndpointConsumer(
+    consumer: _CronEndpointConsumer[None, Any, str, Any] = _CronEndpointConsumer(
         Endpoint(), stream, Function()  # type: ignore[arg-type]
     )
 
     async def forward(value: str) -> None:
         assert value == "work"
 
-    consumer._out = CollectFunc(forward)
+    stream.consume = forward
     with_stream_id("request-1")
     trigger = new_schedule_trigger(
         1,
@@ -89,7 +95,7 @@ async def test_cron_source_waits_for_correlated_pipeline_result() -> None:
         datetime.now(timezone.utc),
         ScheduleBackend.LOCAL,
     )
-    activation = asyncio.create_task(consumer.on_trigger(trigger))
+    activation = asyncio.create_task(consumer.on_trigger(Context(), trigger))
     await invoked.wait()
     await asyncio.sleep(0)
     assert not activation.done()
@@ -123,16 +129,20 @@ async def test_empty_cron_activation_waits_for_explicit_result() -> None:
 
     class Function:
         ready = False
-        saved: Any = None
 
-        async def on_trigger(self, trigger: Any, out: Any) -> None:
-            self.saved = out
+        async def begin_request(self, ctx, sc):
+            return ctx, None
+
+        async def end_request(self, ctx, sc, error, state):
+            pass
+
+        async def consume_message(self, ctx, sc, state, trigger: Any) -> None:
             if self.ready:
-                await out.out("ready")
+                await sc.collect("ready")
 
     function = Function()
     stream = Stream()
-    consumer: _CronEndpointConsumer[str, str, Any] = _CronEndpointConsumer(
+    consumer: _CronEndpointConsumer[None, str, str, Any] = _CronEndpointConsumer(
         Endpoint(), stream, function  # type: ignore[arg-type]
     )
 
@@ -140,13 +150,13 @@ async def test_empty_cron_activation_waits_for_explicit_result() -> None:
         forwarded.append(value)
         consumer.consume_result("done")
 
-    consumer._out = CollectFunc(forward)
+    stream.consume = forward
     with_stream_id("same-endpoint")
     trigger = new_schedule_trigger(
         1, "empty-cron", datetime.now(timezone.utc),
         datetime.now(timezone.utc), ScheduleBackend.LOCAL,
     )
-    activation = asyncio.create_task(consumer.on_trigger(trigger))
+    activation = asyncio.create_task(consumer.on_trigger(Context(), trigger))
     await asyncio.sleep(0)
     assert not activation.done()
     assert pending == {"same-endpoint"}
@@ -155,7 +165,7 @@ async def test_empty_cron_activation_waits_for_explicit_result() -> None:
     assert not pending
     assert not consumer._pending
     function.ready = True
-    await asyncio.wait_for(consumer.on_trigger(trigger), timeout=1)
+    await asyncio.wait_for(consumer.on_trigger(Context(), trigger), timeout=1)
     assert forwarded == ["ready"]
     assert not pending
     assert not consumer._pending

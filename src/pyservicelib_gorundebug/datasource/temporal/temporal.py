@@ -14,9 +14,9 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Protocol, cast
 
+from .._schedule_request import run_source_request, wait_input_result
 from ...runtime.stream_grouping import stream_grouping
 from ...runtime.common import (
-    CollectFunc,
     Consumer,
     DataSource,
     RuntimeEndpointConsumer,
@@ -87,8 +87,8 @@ class EndpointHandler[HandlerState, T, R, E](Protocol):
         self,
         ctx: Context,
         sc: StreamContext[T, R, E],
-        err: Optional[Exception],
-        handler_state: HandlerState,
+        err: BaseException | None,
+        handler_state: HandlerState | None,
     ) -> None: ...
 
 
@@ -101,13 +101,15 @@ class _TemporalEndpointConsumer[Input, T, R, E](
         stream: TypedInputStream[T, R, E],
         connector: Connector,
         decode: Callable[[EndpointEnvelope], Input],
-        invoke: Callable[[Input], Awaitable[None]],
+        invoke: Callable[[Context, Input, Callable[[Context], Awaitable[EndpointResult]]], Awaitable[EndpointResult]],
+        owner: Callable[[], Context],
     ) -> None:
         super().__init__(endpoint, stream)
         self._pipeline_name, self._component_name = stream_grouping(stream)
         self._connector = connector
         self._decode = decode
         self._invoke = invoke
+        self._owner = owner
         tracing = stream.environment.tracing
         self._tracing: Optional[Tracing] = tracing
         self._tracer: Optional[Tracer] = (
@@ -197,16 +199,19 @@ class _TemporalEndpointConsumer[Input, T, R, E](
                         self._pending[future] = metric_id
                         pending_token = self._current_result.set(future)
                         self.endpoint.on_pending_add(metric_id)
-                    await self._invoke(value)
-                    if future is None:
-                        return EndpointResult()
-                    result = await future
-                    result_stream = self._result_stream
-                    if result_stream is None:
-                        raise RuntimeError("Temporal endpoint result stream disappeared")
-                    return EndpointResult(
-                        bytes(result_stream.serde.serialize(result))
-                    )
+                    async def complete(work: Context) -> EndpointResult:
+                        if future is None:
+                            return EndpointResult()
+                        result = await wait_input_result(work, future)
+                        result_stream = self._result_stream
+                        if result_stream is None:
+                            raise RuntimeError("Temporal endpoint result stream disappeared")
+                        return EndpointResult(bytes(result_stream.serde.serialize(result)))
+
+                    ctx = self._owner()
+                    if deadline is not None:
+                        ctx = ctx.bounded(timedelta(seconds=max(0.0, (deadline - datetime.now(timezone.utc)).total_seconds())))
+                    return await self._invoke(ctx, value, complete)
                 except Exception as exc:
                     if span is not NOOP_SPAN:
                         span_error(span, exc)
@@ -248,7 +253,7 @@ def _get_or_create_datasource(
 def _make_endpoint_consumer[Input, T, R, E](
     stream: TypedInputStream[T, R, E],
     decode: Callable[[EndpointEnvelope], Input],
-    invoke: Callable[[Input], Awaitable[None]],
+    invoke: Callable[[Context, Input, Callable[[Context], Awaitable[EndpointResult]]], Awaitable[EndpointResult]],
     workflow_class: type[Any] | None = None,
 ) -> Consumer[T]:
     environment = stream.environment
@@ -261,7 +266,7 @@ def _make_endpoint_consumer[Input, T, R, E](
     endpoint = DataSourceEndpoint(datasource, cfg.id)
     datasource.add_endpoint(endpoint)
     consumer = _TemporalEndpointConsumer(
-        endpoint, stream, connector, decode, invoke
+        endpoint, stream, connector, decode, invoke, connector.request_context
     )
     endpoint.add_endpoint_consumer(consumer)
     connector.register_endpoint(
@@ -280,10 +285,14 @@ def make_direct_endpoint_consumer[T, R, E](
 ) -> Consumer[T]:
     """Register a direct Activity-to-existing-input adapter."""
 
+    async def invoke(ctx: Context, value: T, complete: Callable[[Context], Awaitable[EndpointResult]]) -> EndpointResult:
+        await stream.consume(value)
+        return await complete(ctx)
+
     return _make_endpoint_consumer(
         stream,
         lambda envelope: stream.serde.deserialize(envelope.payload),
-        stream.consume,
+        invoke,
         workflow_class,
     )
 
@@ -295,30 +304,9 @@ def make_direct_endpoint_consumer_with_handler[HandlerState, T, R, E](
 ) -> Consumer[T]:
     """Register a direct Temporal adapter through the user endpoint lifecycle."""
 
-    sc = StreamContext[T, R, E](
-        stream=stream,
-        result_stream=stream.get_result_stream(),
-        collect=CollectFunc[T](stream.consume),
-        error_collect=CollectFunc[E](stream.error_stream.consume),
-    )
-
-    async def invoke(value: T) -> None:
-        deadline = request_deadline.get()
-        timeout = None
-        if deadline is not None:
-            timeout = timedelta(
-                seconds=max(0.0, (deadline - datetime.now(timezone.utc)).total_seconds())
-            )
-        ctx = Context(timeout)
-        handler_ctx, handler_state = await handler.begin_request(ctx, sc)
-        error: Optional[Exception] = None
-        try:
-            await handler.consume_message(handler_ctx, sc, handler_state, value)
-        except Exception as exc:
-            error = exc
-            raise
-        finally:
-            await handler.end_request(handler_ctx, sc, error, handler_state)
+    async def invoke(ctx: Context, value: T, complete: Callable[[Context], Awaitable[EndpointResult]]) -> EndpointResult:
+        return await run_source_request(ctx, stream, handler,
+            lambda work, sc, state: handler.consume_message(work, sc, state, value), complete)
 
     return _make_endpoint_consumer(
         stream,
@@ -328,9 +316,9 @@ def make_direct_endpoint_consumer_with_handler[HandlerState, T, R, E](
     )
 
 
-def make_schedule_endpoint_consumer[T, R, E](
+def make_schedule_endpoint_consumer[State, T, R, E](
     stream: TypedInputStream[T, R, E],
-    function: ScheduleEndpointFunction[T],
+    function: ScheduleEndpointFunction[State, T, R, E],
     workflow_class: type[Any] | None = None,
 ) -> Consumer[T]:
     """Bind scheduled and on-demand activation to one typed endpoint."""
@@ -363,13 +351,15 @@ def make_schedule_endpoint_consumer[T, R, E](
             ),
         )
 
-    out: CollectFunc[T] = CollectFunc(stream.consume)
-
-    async def invoke(value: tuple[bool, ScheduleTrigger | T]) -> None:
+    async def invoke(ctx: Context, value: tuple[bool, ScheduleTrigger | T], complete: Callable[[Context], Awaitable[EndpointResult]]) -> EndpointResult:
         scheduled, payload = value
-        if scheduled:
-            await function.on_trigger(cast(ScheduleTrigger, payload), out)
-            return
-        await stream.consume(cast(T, payload))
+
+        async def consume(work: Context, sc: StreamContext[T, R, E], state: State) -> None:
+            if scheduled:
+                await function.consume_message(work, sc, state, cast(ScheduleTrigger, payload))
+            else:
+                await sc.collect(cast(T, payload))
+
+        return await run_source_request(ctx, stream, function, consume, complete)
 
     return _make_endpoint_consumer(stream, decode, invoke, workflow_class)

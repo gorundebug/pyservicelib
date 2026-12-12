@@ -10,7 +10,8 @@ from enum import StrEnum
 from hashlib import sha256
 from typing import Protocol
 
-from .common import Collect
+from .common import StreamContext
+from .context import Context
 
 
 class ScheduleBackend(StrEnum):
@@ -29,12 +30,27 @@ class ScheduleTrigger:
     backend: ScheduleBackend
 
 
-class ScheduleEndpointFunction[T](Protocol):
+class ScheduleEndpointFunction[State, T, R, E](Protocol):
     """User conversion boundary shared by local and Temporal schedules."""
 
-    async def on_trigger(
-        self, trigger: ScheduleTrigger, out: Collect[T]
+    async def begin_request(
+        self, ctx: Context, sc: StreamContext[T, R, E]
+    ) -> tuple[Context, State]: ...
+
+    async def consume_message(
+        self, ctx: Context, sc: StreamContext[T, R, E], state: State, trigger: ScheduleTrigger
     ) -> None: ...
+
+    async def end_request(
+        self, ctx: Context, sc: StreamContext[T, R, E], error: BaseException | None,
+        state: State | None,
+    ) -> None:
+        """After native completion; one-way End only acknowledges submission.
+
+        State is None if Begin raised before returning it. SDK context/collectors
+        must not be retained after End, and queued graph work may still run.
+        """
+        ...
 
 
 def _utc(value: datetime) -> datetime:

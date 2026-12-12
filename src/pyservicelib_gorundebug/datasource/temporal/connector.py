@@ -275,6 +275,7 @@ class Connector(ManagedDataConnector):
             "events_total", "Total number of Temporal Activity lifecycle events"
         )
         self._started = False
+        self._request_owner: Context | None = None
 
     @property
     def id(self) -> int:
@@ -479,6 +480,7 @@ class Connector(ManagedDataConnector):
             )
         if self._worker_tasks:
             return
+        self._request_owner = ctx
         cfg = self._config()
         worker_stop_timeout = _resolve_worker_stop_timeout(
             _integer(cfg, "worker_stop_timeout"),
@@ -524,12 +526,20 @@ class Connector(ManagedDataConnector):
             await self._shutdown_workers()
         finally:
             self._client = None
+            self._request_owner = None
 
     async def stop_admission(self, ctx: Context) -> None:
         """Stop Task Queue polling while preserving outbound submissions."""
 
         del ctx
         await self._shutdown_workers()
+        self._request_owner = None
+
+    def request_context(self) -> Context:
+        """Inherit the real polling lifecycle owner, never create a new root."""
+        if self._request_owner is None or not self._started:
+            raise RuntimeError("Temporal inbound admission is not started")
+        return self._request_owner.child()
 
     async def _shutdown_workers(self) -> None:
         shutdown_results = await asyncio.gather(

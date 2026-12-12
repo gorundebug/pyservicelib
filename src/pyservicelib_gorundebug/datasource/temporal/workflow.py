@@ -35,7 +35,7 @@ from ...runtime.durable_context import (
     TemporalContinueAsNewRequest,
     run_durable_call_workflow,
 )
-from ...runtime.common import Consumer, TypedInputStream
+from ...runtime.common import Consumer, TypedInputStream, StreamContext
 from ...runtime.context import (
     Context,
     request_cancelled,
@@ -43,7 +43,8 @@ from ...runtime.context import (
     request_priority,
     request_stream_id,
 )
-from ...runtime.schedule import normalize_temporal_priority
+from .._schedule_request import run_source_request, wait_input_result
+from ...runtime.schedule import normalize_temporal_priority, ScheduleEndpointFunction, ScheduleBackend, new_schedule_trigger
 from ...runtime.environment.tracing.tracing import EndpointTracingEnvironment
 from ...runtime.environment.tracing import (
     data_source_endpoint_tracing_enabled,
@@ -487,6 +488,46 @@ async def execute_workflow_graph_endpoint(
 ) -> EndpointResult:
     """Run one generated graph activation inside the Workflow isolate."""
 
+    async def activate_and_complete(work: Context, current: EndpointEnvelope, complete: Callable[[Context], Awaitable[EndpointResult]]) -> EndpointResult:
+        await activate(current)
+        return await complete(work)
+
+    return await _execute_workflow_graph_endpoint(ctx=ctx, environment=environment, stream=stream,
+        envelope=envelope, activate_and_complete=activate_and_complete)
+
+
+async def execute_scheduled_workflow_graph_endpoint[State, T, R, E](
+    *, ctx: Context, environment: WorkflowGraphEnvironment, stream: TypedInputStream[T, R, E],
+    envelope: EndpointEnvelope, handler: ScheduleEndpointFunction[State, T, R, E],
+) -> EndpointResult:
+    """Use the ordinary source lifecycle with native Workflow clock/ownership."""
+    async def activate_and_complete(work: Context, current: EndpointEnvelope, complete: Callable[[Context], Awaitable[EndpointResult]]) -> EndpointResult:
+        async def consume(context: Context, sc: StreamContext[T, R, E], state: State) -> None:
+            if not current.scheduled:
+                await sc.collect(stream.serde.deserialize(current.payload))
+                return
+            if not current.schedule_id or current.scheduled_at_unix_nano <= 0 or current.fired_at_unix_nano <= 0:
+                raise ValueError("invalid Temporal schedule envelope")
+            trigger = new_schedule_trigger(current.endpoint_id, current.schedule_id,
+                datetime.fromtimestamp(current.scheduled_at_unix_nano / 1_000_000_000, timezone.utc),
+                datetime.fromtimestamp(current.fired_at_unix_nano / 1_000_000_000, timezone.utc), ScheduleBackend.TEMPORAL)
+            await handler.consume_message(context, sc, state, trigger)
+        return await run_source_request(work, stream, handler, consume, complete)
+
+    return await _execute_workflow_graph_endpoint(ctx=ctx, environment=environment, stream=stream,
+        envelope=envelope, activate_and_complete=activate_and_complete)
+
+
+async def _execute_workflow_graph_endpoint(
+    *,
+    ctx: Context,
+    environment: WorkflowGraphEnvironment,
+    stream: TypedInputStream[Any, Any, Any],
+    envelope: EndpointEnvelope,
+    activate_and_complete: Callable[[Context, EndpointEnvelope, Callable[[Context], Awaitable[EndpointResult]]], Awaitable[EndpointResult]],
+) -> EndpointResult:
+    """Run one generated graph activation inside the Workflow isolate."""
+
     result_stream = stream.get_result_stream()
     result: asyncio.Future[Any] | None = None
     if result_stream is not None:
@@ -521,16 +562,23 @@ async def execute_workflow_graph_endpoint(
                     or remote_sampled
                 )
             )
-        await environment.start(ctx)
         execution_error: BaseException | None = None
         try:
-            await activate(envelope)
-            value = await environment.wait_for_completion(result)
-            if result is None:
-                return EndpointResult()
-            if result_stream is None:
-                raise RuntimeError("Temporal Workflow result stream disappeared")
-            return EndpointResult(bytes(result_stream.serde.serialize(value)))
+            await environment.start(ctx)
+            async def complete(work: Context) -> EndpointResult:
+                observation = asyncio.create_task(environment.wait_for_completion(result))
+                try:
+                    value = await wait_input_result(work, observation)
+                    if result is None:
+                        return EndpointResult()
+                    if result_stream is None:
+                        raise RuntimeError("Temporal Workflow result stream disappeared")
+                    return EndpointResult(bytes(result_stream.serde.serialize(value)))
+                finally:
+                    if not observation.done():
+                        observation.cancel()
+                    await asyncio.gather(observation, return_exceptions=True)
+            return await activate_and_complete(ctx, envelope, complete)
         except BaseException as error:
             execution_error = error
             raise

@@ -3,7 +3,7 @@
 #
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT) file for details.
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from collections.abc import Callable
 import time
 from typing import Optional
@@ -97,6 +97,12 @@ class Context:
         if self.__deadline == float('inf'):
             return None
         return max(0.0, self.__deadline - time.perf_counter())
+
+    @property
+    def deadline(self) -> datetime | None:
+        """Absolute request deadline in this context's clock domain."""
+        remaining = self.time_left
+        return None if remaining is None else datetime.now(timezone.utc) + timedelta(seconds=remaining)
 
     def bounded(self, timeout: timedelta) -> "Context":
         """Return a child context capped by both this deadline and ``timeout``."""

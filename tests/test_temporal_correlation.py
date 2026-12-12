@@ -6,7 +6,7 @@ import pytest
 
 from pyservicelib_gorundebug.datasource.temporal.connector import EndpointEnvelope
 from pyservicelib_gorundebug.datasource.temporal.temporal import _TemporalEndpointConsumer
-from pyservicelib_gorundebug.runtime.context import request_stream_id
+from pyservicelib_gorundebug.runtime.context import Context, request_stream_id
 
 
 def consumer_fixture():
@@ -30,11 +30,13 @@ def consumer_fixture():
         set_result_consumer=lambda _: None,
     )
 
-    async def invoke(value):
+    async def invoke(ctx, value, complete):
         assert request_stream_id.get() == "shared-parent"
         await calls.put((copy_context(), value))
+        return await complete(ctx)
 
-    consumer = _TemporalEndpointConsumer(endpoint, stream, None, lambda e: e.payload.decode(), invoke)
+    owner = Context()
+    consumer = _TemporalEndpointConsumer(endpoint, stream, None, lambda e: e.payload.decode(), invoke, owner.child)
     return consumer, calls, pending
 
 

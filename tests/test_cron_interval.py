@@ -30,7 +30,10 @@ def interval_source(handler, policy=ScheduleMissedRunPolicy.FIREONCE):
     )
     source = _CronDataSource(1, environment)
     endpoint = _CronEndpoint(source, 2)
-    endpoint._consumer = SimpleNamespace(on_trigger=handler)
+    async def dispatch(ctx, trigger):
+        await handler(trigger)
+
+    endpoint._consumer = SimpleNamespace(on_trigger=dispatch)
     source.add_endpoint(endpoint)
     return source, endpoint
 

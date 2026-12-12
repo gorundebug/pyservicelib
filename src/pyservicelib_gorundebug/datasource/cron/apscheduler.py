@@ -18,12 +18,11 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler  # type: ignore[impo
 from apscheduler.triggers.cron import CronTrigger  # type: ignore[import-untyped]
 from apscheduler.triggers.interval import IntervalTrigger  # type: ignore[import-untyped]
 
+from .._schedule_request import run_source_request, wait_input_result
 from ...api.models.data_connector_type import DataConnectorType
 from ...api.models.schedule_missed_run_policy import ScheduleMissedRunPolicy
 from ...api.models.schedule_overlap_policy import ScheduleOverlapPolicy
 from ...runtime.common import (
-    Collect,
-    CollectFunc,
     Consumer,
     RuntimeEndpointConsumer,
     ServiceExecutionEnvironment,
@@ -281,23 +280,23 @@ class _CronEndpoint(DataSourceEndpoint):
         self._active.add(task)
         try:
             with request_context_scope(ctx.child()):
-                await self._fire(scheduled_at)
+                await self._fire(ctx, scheduled_at)
         finally:
             self._active.discard(task)
 
-    async def _fire(self, scheduled_at: datetime) -> None:
+    async def _fire(self, ctx: Context, scheduled_at: datetime) -> None:
         if self._consumer is None:
             return
         if self.environment.tracing is None:
-            await self._fire_inner(scheduled_at)
+            await self._fire_inner(ctx, scheduled_at)
             return
         with sampling_scope(
             sampling_enabled()
             or data_source_endpoint_tracing_enabled(self.environment, self.id)
         ):
-            await self._fire_inner(scheduled_at)
+            await self._fire_inner(ctx, scheduled_at)
 
-    async def _fire_inner(self, scheduled_at: datetime) -> None:
+    async def _fire_inner(self, ctx: Context, scheduled_at: datetime) -> None:
         if self._consumer is None:
             return
         fired_at = datetime.now(timezone.utc)
@@ -305,7 +304,7 @@ class _CronEndpoint(DataSourceEndpoint):
         started = self.on_request_start()
         error: Exception | None = None
         try:
-            await self._consumer.on_trigger(new_schedule_trigger(
+            await self._consumer.on_trigger(ctx, new_schedule_trigger(
                 self.id,
                 self.name,
                 scheduled_at.astimezone(timezone.utc),
@@ -322,9 +321,8 @@ class _CronEndpoint(DataSourceEndpoint):
             self.on_request_end(started, error)
 
 
-class _CronEndpointConsumer[T, R, E](DataSourceEndpointConsumer[T, R, E]):
-    _function: ScheduleEndpointFunction[T]
-    _out: Collect[T]
+class _CronEndpointConsumer[State, T, R, E](DataSourceEndpointConsumer[T, R, E]):
+    _function: ScheduleEndpointFunction[State, T, R, E]
     _result_stream: object | None
     _pending: dict[str, asyncio.Future[R]]
 
@@ -332,11 +330,10 @@ class _CronEndpointConsumer[T, R, E](DataSourceEndpointConsumer[T, R, E]):
         self,
         endpoint: DataSourceEndpoint,
         input_stream: TypedInputStream[T, R, E],
-        function: ScheduleEndpointFunction[T],
+        function: ScheduleEndpointFunction[State, T, R, E],
     ) -> None:
         super().__init__(endpoint, input_stream)
         self._function = function
-        self._out = CollectFunc(self.consume)
         self._pending = {}
         self._result_stream = input_stream.get_result_stream()
         if self._result_stream is not None:
@@ -346,9 +343,13 @@ class _CronEndpointConsumer[T, R, E](DataSourceEndpointConsumer[T, R, E]):
     def id(self) -> int:
         return self.endpoint.id
 
-    async def on_trigger(self, trigger: ScheduleTrigger) -> None:
+    async def on_trigger(self, ctx: Context, trigger: ScheduleTrigger) -> None:
         if self._result_stream is None:
-            await self._function.on_trigger(trigger, self._out)
+            async def submitted(work: Context) -> None:
+                pass
+            await run_source_request(ctx, self.stream, self._function,
+                lambda work, sc, state: self._function.consume_message(work, sc, state, trigger),
+                submitted)
             return
         stream_id = stream_id_from_context()
         if not stream_id:
@@ -365,8 +366,9 @@ class _CronEndpointConsumer[T, R, E](DataSourceEndpointConsumer[T, R, E]):
         self._pending[stream_id] = future
         self.endpoint.on_pending_add(stream_id)
         try:
-            await self._function.on_trigger(trigger, self._out)
-            await future
+            await run_source_request(ctx, self.stream, self._function,
+                lambda work, sc, state: self._function.consume_message(work, sc, state, trigger),
+                lambda work: wait_input_result(work, future))
         finally:
             self._pending.pop(stream_id, None)
             self.endpoint.on_pending_remove(stream_id)
@@ -386,17 +388,17 @@ class _CronEndpointConsumer[T, R, E](DataSourceEndpointConsumer[T, R, E]):
         future.set_result(value)
 
 
-class _CronResultConsumer[T, R, E](Consumer[R]):
-    def __init__(self, consumer: _CronEndpointConsumer[T, R, E]) -> None:
+class _CronResultConsumer[State, T, R, E](Consumer[R]):
+    def __init__(self, consumer: _CronEndpointConsumer[State, T, R, E]) -> None:
         self._consumer = consumer
 
     async def consume(self, value: R) -> None:
         self._consumer.consume_result(value)
 
 
-def APSchedulerEndpointConsumer[T, R, E](
+def APSchedulerEndpointConsumer[State, T, R, E](
     input_stream: TypedInputStream[T, R, E],
-    function: ScheduleEndpointFunction[T],
+    function: ScheduleEndpointFunction[State, T, R, E],
 ) -> Consumer[T]:
     env = input_stream.environment
     endpoint_cfg = env.config.get_endpoint_config_by_id(input_stream.endpoint_id)

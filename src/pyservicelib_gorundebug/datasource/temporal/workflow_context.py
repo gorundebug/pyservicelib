@@ -64,6 +64,10 @@ class _WorkflowContext(Context):
         remaining = self.time_left
         return self.cancelled or (remaining is not None and remaining <= 0)
 
+    @property
+    def deadline(self) -> datetime | None:
+        return self._workflow_deadline
+
     def child(self) -> Context:
         return _WorkflowContext(self._owner, self._workflow_deadline, self)
 

@@ -8,7 +8,7 @@ import os
 from contextvars import ContextVar
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, Literal
 
 from .context import Context
 
@@ -34,7 +34,7 @@ class _ContextCancellationEvent(asyncio.Event):
     def is_set(self) -> bool:
         return super().is_set() or self._owner.cancelled
 
-    async def wait(self) -> bool:
+    async def wait(self) -> Literal[True]:
         if self.is_set():
             return True
         loop = asyncio.get_running_loop()
@@ -51,7 +51,8 @@ class _ContextCancellationEvent(asyncio.Event):
 
         unsubscribe = self._owner.add_cancel_callback(notify)
         try:
-            return await super().wait()
+            await super().wait()
+            return True
         finally:
             unsubscribe()
 
@@ -59,12 +60,7 @@ class _ContextCancellationEvent(asyncio.Event):
 @contextmanager
 def request_context_scope(owner: Context):
     """Bind an explicit owner to the request variables used by operators/pools."""
-    remaining = owner.time_left
-    deadline = (
-        None if remaining is None
-        else datetime.now(timezone.utc) + timedelta(seconds=remaining)
-    )
-    deadline_token = request_deadline.set(deadline)
+    deadline_token = request_deadline.set(owner.deadline)
     cancel_token = request_cancelled.set(_ContextCancellationEvent(owner))
     stream_token = request_stream_id.set(request_stream_id.get())
     try:
