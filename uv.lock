@@ -1174,7 +1174,7 @@ wheels = [
 
 [[package]]
 name = "pyservicelib-gorundebug"
-version = "0.2.188"
+version = "0.2.189"
 source = { editable = "." }
 dependencies = [
     { name = "aiobotocore" },
