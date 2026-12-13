@@ -962,3 +962,24 @@ async def test_workflow_pool_concurrent_stop_survives_waiter_cancellation(pool_t
     gate.set()
     await asyncio.wait_for(b, 1)
     assert completed == [1]
+
+
+def test_workflow_config_listener_registration_has_no_initial_replay() -> None:
+    from pyservicelib_gorundebug.runtime.environment import ConfigListenerFunctions
+    from pyservicelib_gorundebug.runtime.environment.environment import ConfigListenerIdentity
+
+    environment = TemporalWorkflowEnvironment.__new__(TemporalWorkflowEnvironment)
+    calls: list[str] = []
+    listener = ConfigListenerFunctions(
+        lambda cfg: calls.append("verify"), lambda cfg: calls.append("apply")
+    )
+    environment.register_config_listener(listener)
+    environment._register_config_listener(listener, ConfigListenerIdentity("stream", 7, "delay", 1))
+    assert calls == []
+    assert not hasattr(environment, "_config_listeners")
+
+    async def invalid_verify(cfg):
+        return None
+
+    with pytest.raises(TypeError, match="synchronous"):
+        environment.register_config_listener(ConfigListenerFunctions(invalid_verify, lambda cfg: None))

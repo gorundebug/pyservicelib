@@ -43,7 +43,10 @@ Verification errors and panics are logged and counted with service and node /
 listener identity. Candidate generation is included in logs, not metric labels.
 Observed and applied generations are separate. Reload success is recorded only
 after all applies finish; apply contract violations must never count as success.
-Temporal Workflow configuration remains immutable.
+Temporal Workflow configuration remains immutable. Workflow environments accept
+listener registration from shared makers but do not retain or invoke listeners:
+there is no initial replay and no process-side reload in a workflow. Initial
+node settings still come from the typed configuration passed to its maker.
 
 Public registration accepts only the listener. Node identity is supplied by the
 maker-scoped environment; application code cannot override it with an argument.

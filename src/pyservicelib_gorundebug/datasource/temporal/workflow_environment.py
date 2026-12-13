@@ -15,6 +15,7 @@ Delay is backed by the official Temporal Workflow timer.
 from __future__ import annotations
 
 import asyncio
+import inspect
 from collections.abc import Awaitable, Callable
 from contextvars import copy_context
 from datetime import datetime, timedelta
@@ -46,6 +47,7 @@ from ...runtime.config import (
 from ...runtime.context import Context
 from ...runtime.context.request import request_context_error, request_cancelled, request_deadline
 from ...runtime.environment import ServiceDependency
+from ...runtime.environment.environment import ConfigListener, ConfigListenerIdentity
 from ...runtime.environment.log import Logger, str_field
 from ...runtime.environment.metrics import (
     Float64Histogram,
@@ -391,6 +393,18 @@ class TemporalWorkflowEnvironment(ServiceExecutionEnvironment, ServiceExecutionR
     @property
     def runtime(self) -> ServiceExecutionRuntime:
         return self
+
+    def _register_config_listener(self, listener: ConfigListener, identity: ConfigListenerIdentity | None = None) -> None:
+        """Accept shared makers without subscribing to process configuration.
+
+        Workflow history fixes this graph's configuration for its whole lifetime.
+        Registration has no initial replay, so neither callback is invoked or kept.
+        """
+        del identity
+        for name in ("verify_config", "apply_config"):
+            callback = getattr(listener, name, None)
+            if not callable(callback) or inspect.iscoroutinefunction(callback):
+                raise TypeError("config listener requires synchronous verify_config and apply_config")
 
     def set_config(self, cfg: Config) -> None:
         if cfg.config is not self._config:
