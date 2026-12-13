@@ -40,7 +40,7 @@ def fixture(body, *, queued=False, result=True, workflow=False, temporal=False):
             "temporalExecutionType": "Activity", "taskQueue": "unit",
             "activityStartToCloseTimeout": 1000, "maxConcurrentActivities": 1,
         })
-    source = StreamConfig(id=1, name="schedule", type=TransformationType.Input, idService=1, idSource=0, idEndpoint=11, valueType="int", xPos=0, yPos=0, properties={"requestBudgetMs": 1000})
+    source = StreamConfig(id=1, name="schedule", type=TransformationType.Input, idService=1, idSource=0, idEndpoint=11, valueType="int", xPos=0, yPos=0, **{"requestBudgetMs": 1000})
     output = StreamConfig(id=2, name="work", type=TransformationType.Map, idService=1, idSource=1, valueType="int", xPos=0, yPos=0)
     cfg.streams.extend([source, output])
     if queued:
@@ -80,7 +80,7 @@ async def test_schedule_waits_for_actual_queued_result_and_supplies_context_ever
 
     def check(sc):
         assert sc.stream is stream
-        assert sc.stream.config.properties["requestBudgetMs"] == 1000
+        assert sc.stream.config.properties.int("requestBudgetMs") == 1000
         assert sc.stream.environment.log is env.log
 
     class Handler:

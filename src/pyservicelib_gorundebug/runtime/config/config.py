@@ -3,16 +3,20 @@
 #
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT)
 #   file for details.
+from .properties import Properties
+from .properties_model import ConfigurationProperties
+
 from typing import Any, Union, Self, cast, Optional, ClassVar, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .stream_types import SubStreamConfig
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
+from itertools import count
 import os
 import re
 
-from pydantic import Field, ConfigDict, StrictInt, StrictStr, field_validator
+from pydantic import Field, ConfigDict, StrictInt, StrictStr, field_validator, PrivateAttr
 
 def _to_camel_case(snake: str) -> str:
     parts = snake.split('_')
@@ -60,26 +64,13 @@ transformation_name_map = {
 class ConfigSettings:
     pass
 
-def _properties_getattr(obj: Any, item: str) -> Any:
-    try:
-        props = object.__getattribute__(obj, 'properties')
-    except AttributeError:
-        raise AttributeError(f'{type(obj).__name__!r} object has no attribute {item!r}')
-    if props is not None:
-        if item in props:
-            return props[item]
-        camel = _to_camel_case(item)
-        if camel in props:
-            return props[camel]
-    raise AttributeError(f'{type(obj).__name__!r} object has no attribute {item!r}')
 
 
-class StreamConfig(Stream):
+class StreamConfig(Stream, ConfigurationProperties):
     # Runtime references use -owner_id for virtual error outputs. Graph-model
     # Stream fields keep their original positive-ID constraints.
     id_source: StrictInt = Field(alias="idSource")
     id_sources: Optional[list[StrictInt]] = Field(default=None, alias="idSources")
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
 
     @field_validator("id_sources")
     @classmethod
@@ -88,15 +79,11 @@ class StreamConfig(Stream):
             raise ValueError("runtime idSources must contain nonzero stream references")
         return values
 
-    def __getattr__(self, item: str) -> Any:
-        return _properties_getattr(self, item)
-
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
     @property
@@ -116,74 +103,50 @@ class StreamConfig(Stream):
                 self.type == TransformationType.When)
 
 
-class DataConnectorConfig(DataConnector):
+class DataConnectorConfig(DataConnector, ConfigurationProperties):
     implementation: Optional[DataConnectorImplementation | str] = Field(default=None, union_mode="left_to_right")
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
-
-    def __getattr__(self, item: str) -> Any:
-        return _properties_getattr(self, item)
 
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
-class EndpointConfig(Endpoint):
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
-
-    def __getattr__(self, item: str) -> Any:
-        if item not in ('method', 'format'):
-            return _properties_getattr(self, item)
-        raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+class EndpointConfig(Endpoint, ConfigurationProperties):
 
     @property
     def method(self) -> Optional[str]:
-        if self.properties:
-            m = self.properties.get('method')
-            if m:
-                return m
+        m = self.properties.string('method')
+        if m is not None:
+            return m
         if self.http_method_type:
             return str(self.http_method_type.value)
         return None
 
     @property
     def format(self) -> Optional[str]:
-        if self.properties:
-            return self.properties.get('format')
-        return None
+        return self.properties.string('format')
 
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
 
-class PoolConfig(Pool):
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
-
-    def __getattr__(self, item: str) -> Any:
-        return _properties_getattr(self, item)
+class PoolConfig(Pool, ConfigurationProperties):
 
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
 
-class ModuleConfig(Module):
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
-
-    def __getattr__(self, item: str) -> Any:
-        return _properties_getattr(self, item)
+class ModuleConfig(Module, ConfigurationProperties):
 
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
@@ -194,11 +157,10 @@ class ModuleConfig(Module):
             normalized["modulePath"] = normalized.pop("path")
         normalized.setdefault("golangVersion", "")
         result = cls(**normalized)
-        result.properties = obj
         return result
 
 
-class TypeConfig(Type):
+class TypeConfig(Type, ConfigurationProperties):
     primitive_types: ClassVar[set[str]] = {
         cast(str, DataType.int),
         cast(str, DataType.uint),
@@ -241,13 +203,11 @@ class TypeConfig(Type):
         cast(str, DataType.uint64): 'uint64',
     }
 
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
     @classmethod
@@ -275,23 +235,17 @@ class TypeConfig(Type):
         return self.type == DataType.map
 
 
-class ServiceConfig(Service):
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
-
-    def __getattr__(self, item: str) -> Any:
-        return _properties_getattr(self, item)
+class ServiceConfig(Service, ConfigurationProperties):
 
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
 
-class LinkConfig(Link):
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
+class LinkConfig(Link, ConfigurationProperties):
 
     def __init__(self, *, var_from: int, **data: Any) -> None:
         # Pydantic accepts field names and aliases, but its mypy signature for
@@ -299,29 +253,26 @@ class LinkConfig(Link):
         # mapping keeps the runtime alias and the static signature consistent.
         super().__init__(**{"from": var_from, **data})
 
-    def __getattr__(self, item: str) -> Any:
-        return _properties_getattr(self, item)
-
     @property
     def income_call_semantics(self) -> Optional[CallSemantics]:
-        try:
-            return _properties_getattr(self, 'income_call_semantics')
-        except AttributeError:
-            return None
+        value = self.properties.string('income_call_semantics')
+        if value is None:
+            value = self.properties.string('incomeCallSemantics')
+        return None if value is None else CallSemantics(value)
 
     @property
     def income_pool_name(self) -> Optional[str]:
-        try:
-            return _properties_getattr(self, 'income_pool_name')
-        except AttributeError:
-            return None
+        value = self.properties.string('income_pool_name')
+        if value is None:
+            value = self.properties.string('incomePoolName')
+        return value
 
     @property
     def income_priority(self) -> Optional[int]:
-        try:
-            return _properties_getattr(self, 'income_priority')
-        except AttributeError:
-            return None
+        value = self.properties.int('income_priority')
+        if value is None:
+            value = self.properties.int('incomePriority')
+        return value
 
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
@@ -329,18 +280,15 @@ class LinkConfig(Link):
             return None
         d = {("var_from" if k == "from" else k): v for k, v in obj.items()}
         _obj = cls(**d)
-        _obj.properties = obj
         return _obj
 
 
-class ProjectSettings(ApiProjectSettings):
-    properties: Optional[dict[str, Any]] = Field(default=None, exclude=True)
+class ProjectSettings(ApiProjectSettings, ConfigurationProperties):
     @classmethod
     def from_dict(cls, obj: Optional[dict[str, Any]]) -> Optional[Self]:
         if obj is None:
             return None
         _obj = cls(**obj)
-        _obj.properties = obj
         return _obj
 
 _ConfigType = Union[str, int, float, bool, list[Any], dict[str, Any]]
@@ -406,6 +354,9 @@ class LinkId:
     from_id: int
     to_id: int
 
+_config_generations = count(1)
+
+
 class RuntimeConfig:
     streams_by_name: dict[str, StreamConfig]
     services_by_name: dict[str, ServiceConfig]
@@ -442,7 +393,8 @@ class Config(ABC):
     def config(self) -> "ServiceAppConfig":
         pass
 
-class ServiceAppConfig(StreamApp, Config):
+class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
+    _generation: int = PrivateAttr(default=0)
     runtime_config: RuntimeConfig = Field(default=None, exclude=True)  # type: ignore[assignment]
     log_level: StrictStr
 
@@ -450,12 +402,22 @@ class ServiceAppConfig(StreamApp, Config):
         super().__init__(**data)
         self.runtime_config = RuntimeConfig()
         self.init_runtime_config()
+        self._generation = next(_config_generations)
+
+    @property
+    def generation(self) -> int:
+        return self._generation
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @classmethod
     def _load_config(cls, obj: dict[str, Any]) -> dict[str, Any]:
-        data = cls.load_config(obj)
+        # Keep unknown root keys without allowing raw aliases to override the
+        # runtime records constructed below.
+        known = set(cls.model_fields)
+        known.update(field.alias for field in cls.model_fields.values() if field.alias)
+        data = {key: value for key, value in obj.items() if key not in known}
+        data.update(cls.load_config(obj))
         data = data | {
             "services": [ServiceConfig.from_dict(service_data)
                          for service_data in obj.get('services', [])],

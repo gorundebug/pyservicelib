@@ -124,17 +124,17 @@ def test_generated_named_adapters_preserve_runtime_fields_and_properties(kind,co
         'servers':['nats://localhost:4222'],'username':'runtime-user','password':'runtime-pass',
         'tlsEnabled':True,'tlsServerName':'broker.internal','tlsCaFile':'/ca.pem',
         'tlsCertFile':'/cert.pem','tlsKeyFile':'/key.pem','customSetting':42})
-    cfg=connector_class.model_validate({**raw.model_dump(exclude_none=True),'properties':raw.properties})
+    cfg=connector_class.model_validate(raw.model_dump(exclude_none=True))
     assert cfg.type.value==kind and cfg.implementation=='nats.py'
     assert cfg.username=='runtime-user' and cfg.password=='runtime-pass'
     assert cfg.tls_enabled and cfg.tls_server_name=='broker.internal'
     assert cfg.tls_ca_file=='/ca.pem' and cfg.tls_cert_file=='/cert.pem' and cfg.tls_key_file=='/key.pem'
-    assert cfg.custom_setting==42
+    assert cfg.properties.int('customSetting')==42
     endpoint=EndpointConfig.from_dict({'id':2,'name':'receive','idDataConnector':1,'functionName':'Handle',
         'subject':'events','streamName':'S','durableName':'D','enabled':True,'createConsumer':False,'customEndpoint':7})
-    ep=endpoint_class.model_validate({**endpoint.model_dump(exclude_none=True),'properties':endpoint.properties})
+    ep=endpoint_class.model_validate(endpoint.model_dump(exclude_none=True))
     assert ep.id_data_connector==1 and ep.enabled and ep.subject=='events'
-    assert ep.function_name=='Handle' and ep.custom_endpoint==7 and ep.create_consumer is False
+    assert ep.function_name=='Handle' and ep.properties.int('customEndpoint')==7 and ep.create_consumer is False
 
 
 def test_generated_implementation_enum_is_canonical():

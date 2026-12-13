@@ -1,3 +1,4 @@
+from threading import RLock
 #  Copyright (c) 2024 Sergey Alexeev
 #  Email: sergeyalexeev@yahoo.com
 #
@@ -172,6 +173,8 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
     _aiohttp_runner: Optional[web.AppRunner]
 
     def __init__(self) -> None:
+        self._config_listener_lock = RLock()
+        self._config_reload_active = False
         self._dataSources = {}
         self._dataSinks = {}
         self._streams = {}
@@ -191,9 +194,20 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
         self._shutdown_task: asyncio.Task[None] | None = None
 
     def reload_config(self, cfg: Config) -> None:
-        self._config = cfg.config
-        self.on_config_reloaded()
-        self._notify_config_listeners(self._config)
+        with self._config_listener_lock:
+            if self._config_reload_active:
+                raise RuntimeError("recursive configuration reload")
+            if getattr(self, "_config_listeners_closed", False):
+                raise RuntimeError("configuration reload after service stop")
+            self._config_reload_active = True
+            try:
+                candidate = cfg.config
+                listeners = self._verify_config_listeners(candidate)
+                self._config = candidate
+                self.on_config_reloaded()
+                self._apply_config_listeners(listeners, candidate)
+            finally:
+                self._config_reload_active = False
 
     def on_config_reloaded(self) -> None:
         pass

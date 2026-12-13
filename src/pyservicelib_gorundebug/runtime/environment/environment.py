@@ -6,12 +6,14 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 import inspect
+from dataclasses import dataclass
+from threading import RLock
 from typing import Optional, Protocol, runtime_checkable
 
 from ..config import ServiceAppConfig, ServiceConfig
 from ..context import Context
-from .log import Logger, LogsEngine, err_field
-from .metrics import Metrics, MetricsEngine
+from .log import Logger, LogsEngine, err_field, str_field, int_field
+from .metrics import Metrics, MetricsEngine, MetricsScope, Int64Gauge
 from .tracing import Tracing, TracingEngine
 
 
@@ -28,33 +30,131 @@ class AdmissionLifecycle(Lifecycle, Protocol):
     async def stop_admission(self, ctx: Context) -> None: ...
 
 
-ConfigListener = Callable[[ServiceAppConfig], None]
+# Mandatory two-phase target: docs/config-listener-contract.md.
+# Verify is pure; apply repeats deterministic parsing and publishes node state.
+# See the registration method for the mandatory contract.
+class ConfigListener(Protocol):
+    def verify_config(self, config: ServiceAppConfig) -> Exception | None: ...
+    def apply_config(self, config: ServiceAppConfig) -> None: ...
+
+
+@dataclass(frozen=True)
+class ConfigListenerFunctions:
+    verify_config: Callable[[ServiceAppConfig], Exception | None]
+    apply_config: Callable[[ServiceAppConfig], None]
+
+
+class ConfigApplyContractError(BaseException):
+    """Fatal listener contract violation, not a rejected configuration."""
+
+
+@dataclass(frozen=True)
+class ConfigListenerIdentity:
+    kind: str
+    id: int
+    name: str
+    generation: int = 0
+
+
+@dataclass
+class _Listener:
+    callback: ConfigListener
+    identity: ConfigListenerIdentity
+    index: int
+    scope: MetricsScope
+    observed: Int64Gauge
+    applied: Int64Gauge
+
 
 
 class ServiceEnvironment(ABC):
 
     def register_config_listener(self, listener: ConfigListener) -> None:
-        """Observe future accepted snapshots synchronously, for this service's lifetime."""
-        if not callable(listener) or inspect.iscoroutinefunction(listener):
-            raise TypeError("config listener must be a synchronous callable")
-        if getattr(self, "_config_listeners_closed", False):
-            raise RuntimeError("config listener registered after service stop")
-        if not hasattr(self, "_config_listeners"):
-            self._config_listeners: list[ConfigListener] = []
-        self._config_listeners.append(listener)
+        """Register a synchronous service-lifetime listener; no initial replay.
+        VerifyConfig is pure: validate without active-state mutation, external resource
+        creation or retained preparation. All listeners verify before any apply;
+        any verification error/panic rejects the candidate without application.
+        ApplyConfig receives the same immutable candidate and may repeat deterministic
+        parsing. It has no error return and must not fail. The developer owns atomic
+        publication within the node and resource lifetimes. No cleanup/rollback hooks
+        or request-wide generation consistency are provided. Never silently ignore an
+        unexpected apply failure; it is a programming contract violation.
+        Example (parse_settings is pure; state.store synchronizes readers):
+            def verify(cfg):
+                try: parse_settings(cfg)
+                except ValueError as error: return error
+                return None
+            def apply(cfg):
+                state.store(parse_settings(cfg))  # unexpected errors must propagate
+            env.register_config_listener(ConfigListenerFunctions(verify, apply))
+        See docs/config-listener-contract.md.
+        """
+        self._register_config_listener(listener)
 
-    def _notify_config_listeners(self, config: ServiceAppConfig) -> None:
-        if getattr(self, "_config_listeners_closed", False):
-            return
-        for listener in tuple(getattr(self, "_config_listeners", ())):
+    def _register_config_listener(self, listener: ConfigListener, identity: ConfigListenerIdentity | None = None) -> None:
+        """SDK-only registration; maker scope supplies the node identity."""
+        for name in ("verify_config", "apply_config"):
+            callback = getattr(listener, name, None)
+            if not callable(callback) or inspect.iscoroutinefunction(callback):
+                raise TypeError("config listener requires synchronous verify_config and apply_config")
+        with self._config_listener_lock:
+            if getattr(self, "_config_listeners_closed", False):
+                raise RuntimeError("config listener registered after service stop")
+            if not hasattr(self, "_config_listeners"):
+                self._config_listeners: list[_Listener] = []
+            identity = identity or ConfigListenerIdentity("service", 0, self.service_name, self.config.generation)
+            index = sum(e.identity.kind == identity.kind and e.identity.id == identity.id for e in self._config_listeners)
+            scope = self.metrics.scope("service", {"service": self.service_name, "node_kind": identity.kind,
+                "node": identity.name, "node_id": str(identity.id), "listener": str(index)})
+            observed = scope.gauge("config_listener_observed_generation", "Latest verified generation", {})
+            applied = scope.gauge("config_listener_applied_generation", "Last applied generation", {})
+            observed.set(identity.generation)
+            applied.set(identity.generation)
+            self._config_listeners.append(_Listener(listener, identity, index, scope, observed, applied))
+
+    def _listener_failure(self, entry: _Listener, config: ServiceAppConfig, phase: str, event: str, error: BaseException) -> None:
+        entry.scope.counter("config_listener_updates_total", "Configuration listener outcomes", {"phase": phase, "event": event}).inc()
+        self.log.error("configuration listener failure", str_field("phase", phase),
+            str_field("node", entry.identity.name), str_field("node_kind", entry.identity.kind),
+            int_field("node_id", entry.identity.id), int_field("listener", entry.index),
+            int_field("generation", config.generation), err_field(error))
+
+    def _verify_config_listeners(self, config: ServiceAppConfig) -> tuple[_Listener, ...]:
+        listeners = tuple(getattr(self, "_config_listeners", ()))
+        failed = False
+        for entry in listeners:
+            entry.observed.set(config.generation)
             try:
-                listener(config)
+                error = entry.callback.verify_config(config)
+                if error is not None and not isinstance(error, Exception):
+                    raise TypeError("verify_config must return an exception or None synchronously")
+            except Exception as panic:
+                failed = True
+                self._listener_failure(entry, config, "verify", "panic", panic)
+            else:
+                if error is not None:
+                    failed = True
+                    self._listener_failure(entry, config, "verify", "error", error)
+        if failed:
+            raise ValueError("configuration verification rejected candidate")
+        return listeners
+
+    def _apply_config_listeners(self, listeners: tuple[_Listener, ...], config: ServiceAppConfig) -> None:
+        for entry in listeners:
+            try:
+                if entry.callback.apply_config(config) is not None:
+                    raise TypeError("apply_config must return None synchronously")
             except Exception as error:
-                self.log.error("config listener failed", err_field(error))
+                self._listener_failure(entry, config, "apply", "panic", error)
+                raise ConfigApplyContractError("ApplyConfig violated its contract") from error
+        for entry in listeners:
+            entry.applied.set(config.generation)
+            entry.scope.counter("config_listener_updates_total", "Configuration listener outcomes", {"phase": "apply", "event": "success"}).inc()
 
     def _close_config_listeners(self) -> None:
-        self._config_listeners_closed = True
-        self._config_listeners = []
+        with self._config_listener_lock:
+            self._config_listeners_closed = True
+            self._config_listeners = []
 
     @property
     @abstractmethod
@@ -94,3 +194,26 @@ class ServiceDependency(ABC):
 
     async def get_tracing_engine(self, config: ServiceConfig, env: ServiceEnvironment) -> Optional[TracingEngine]:
         return None
+
+
+class _MakerEnvironment(ServiceEnvironment):
+    def __init__(self, owner: ServiceEnvironment, identity: ConfigListenerIdentity):
+        self._owner, self._identity = owner, identity
+
+    def register_config_listener(self, listener: ConfigListener) -> None:
+        self._owner._register_config_listener(listener, self._identity)
+
+    @property
+    def service_name(self): return self._owner.service_name
+    @property
+    def log(self): return self._owner.log
+    @property
+    def metrics(self): return self._owner.metrics
+    @property
+    def tracing(self): return self._owner.tracing
+    @property
+    def service_dependency(self): return self._owner.service_dependency
+
+
+def config_listener_environment(owner: ServiceEnvironment, kind: str, config, generation: int) -> ServiceEnvironment:
+    return _MakerEnvironment(owner, ConfigListenerIdentity(kind, config.id, config.name, generation))

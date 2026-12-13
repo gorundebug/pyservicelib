@@ -4,6 +4,7 @@
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT)
 #   file for details.
 
+from .properties import Properties
 from abc import ABC, abstractmethod
 from typing import Optional, Any
 
@@ -36,8 +37,9 @@ class EndpointConfig(ABC):
     def to_dict(self) -> dict[str, Any]:
         pass
 
-    def get_property(self, name: str) -> Any:
-        return None
+    @property
+    def properties(self) -> Properties:
+        return Properties()
 
     @property
     def tracing_enabled(self) -> bool:
@@ -59,7 +61,7 @@ class HttpEndpointConfig(EndpointConfig):
         function_description: Optional[str] = None,
         function_initializer_group: Optional[str] = None,
         function_module: Optional[str] = None,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
     ):
         self._id = id
         self._name = name
@@ -73,7 +75,7 @@ class HttpEndpointConfig(EndpointConfig):
         self._function_description = function_description
         self._function_initializer_group = function_initializer_group
         self._function_module = function_module
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -132,10 +134,11 @@ class HttpEndpointConfig(EndpointConfig):
             result["path"] = self._path
         if self._function_name is not None:
             result["functionName"] = self._function_name
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class GrpcEndpointConfig(EndpointConfig):
@@ -153,7 +156,7 @@ class GrpcEndpointConfig(EndpointConfig):
         function_description: Optional[str] = None,
         function_initializer_group: Optional[str] = None,
         function_module: Optional[str] = None,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
     ):
         self._id = id
         self._name = name
@@ -167,7 +170,7 @@ class GrpcEndpointConfig(EndpointConfig):
         self._function_description = function_description
         self._function_initializer_group = function_initializer_group
         self._function_module = function_module
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -226,10 +229,11 @@ class GrpcEndpointConfig(EndpointConfig):
             result["methodName"] = self._method_name
         if self._function_name is not None:
             result["functionName"] = self._function_name
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class KafkaEndpointConfig(EndpointConfig):
@@ -251,7 +255,7 @@ class KafkaEndpointConfig(EndpointConfig):
         function_description: Optional[str] = None,
         function_initializer_group: Optional[str] = None,
         function_module: Optional[str] = None,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
     ):
         self._id = id
         self._name = name
@@ -269,7 +273,7 @@ class KafkaEndpointConfig(EndpointConfig):
         self._function_description = function_description
         self._function_initializer_group = function_initializer_group
         self._function_module = function_module
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -351,10 +355,11 @@ class KafkaEndpointConfig(EndpointConfig):
             result["replicationFactor"] = self._replication_factor
         if self._function_name is not None:
             result["functionName"] = self._function_name
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class CustomEndpointConfig(EndpointConfig):
@@ -370,7 +375,7 @@ class CustomEndpointConfig(EndpointConfig):
         function_description: Optional[str] = None,
         function_initializer_group: Optional[str] = None,
         function_module: Optional[str] = None,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
         enabled: bool = False,
     ):
         self._enabled = enabled
@@ -384,7 +389,7 @@ class CustomEndpointConfig(EndpointConfig):
         self._function_description = function_description
         self._function_initializer_group = function_initializer_group
         self._function_module = function_module
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def enabled(self) -> bool:
@@ -436,10 +441,11 @@ class CustomEndpointConfig(EndpointConfig):
         }
         if self._function_name is not None:
             result["functionName"] = self._function_name
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class CronEndpointConfig(EndpointConfig):
@@ -454,7 +460,7 @@ class CronEndpointConfig(EndpointConfig):
         timezone: str = "UTC",
         overlap_policy: ScheduleOverlapPolicy = ScheduleOverlapPolicy.SKIP,
         missed_run_policy: ScheduleMissedRunPolicy = ScheduleMissedRunPolicy.SKIP,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
     ):
         if timezone != "UTC":
             raise ValueError("scheduled endpoint timezone must be UTC")
@@ -467,7 +473,7 @@ class CronEndpointConfig(EndpointConfig):
         self._timezone = timezone
         self._overlap_policy = overlap_policy
         self._missed_run_policy = missed_run_policy
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -503,6 +509,7 @@ class CronEndpointConfig(EndpointConfig):
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **self.properties._to_dict(),
             "id": self._id,
             "name": self._name,
             "idDataConnector": self._id_data_connector,
@@ -514,8 +521,9 @@ class CronEndpointConfig(EndpointConfig):
             "missedRunPolicy": self._missed_run_policy.value,
         }
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class TemporalEndpointConfig(CronEndpointConfig):
@@ -539,7 +547,7 @@ class TemporalEndpointConfig(CronEndpointConfig):
         activity_start_to_close_timeout: int = 0,
         activity_heartbeat_timeout: int = 0,
         maximum_attempts: int = 1,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
     ):
         super().__init__(
             id=id,
@@ -637,4 +645,4 @@ class TemporalEndpointConfig(CronEndpointConfig):
                 "maximumAttempts": self._maximum_attempts,
             }
         )
-        return result
+        return {**self.properties._to_dict(), **result}

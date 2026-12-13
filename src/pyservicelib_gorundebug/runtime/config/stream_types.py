@@ -10,6 +10,7 @@ from typing import Optional
 from ...api.models.join_storage_type import JoinStorageType
 from ...api.models.join_type import JoinType
 from .config import StreamConfig
+from .properties import Properties
 
 
 class _TypedStreamConfig:
@@ -45,6 +46,10 @@ class _TypedStreamConfig:
     @property
     def id_sources(self) -> list[int]:
         return self._cfg.id_sources or []
+
+    @property
+    def properties(self) -> Properties:
+        return self._cfg.properties
 
     @property
     def raw_config(self) -> StreamConfig:
@@ -176,7 +181,9 @@ class SplitStreamConfig(_TypedStreamConfig):
 
 
 class DelayStreamConfig(_TypedStreamConfig):
-    pass
+    @property
+    def duration(self) -> int:
+        return self._require_int('duration', 'duration')
 
 
 class CaseStreamConfig(_TypedStreamConfig):

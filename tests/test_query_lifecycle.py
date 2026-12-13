@@ -1,3 +1,4 @@
+from pyservicelib_gorundebug.runtime.config.properties import Properties
 from types import SimpleNamespace
 from pyservicelib_gorundebug.runtime.environment.metrics import NoopMetrics
 import asyncio
@@ -27,11 +28,11 @@ class Stream:
 class QueryLifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_sdk_supplies_same_context_in_all_callbacks_without_request_state(self):
         stream = Stream()
-        stream.config = SimpleNamespace(properties={'requestBudgetMs': 1000})
+        stream.config = SimpleNamespace(properties=Properties({'requestBudgetMs': 1000}))
         callbacks = []
         def observe(sc, name):
             self.assertIs(sc.stream, stream)
-            self.assertEqual(sc.stream.config.properties['requestBudgetMs'], 1000)
+            self.assertEqual(sc.stream.config.properties.int("requestBudgetMs"), 1000)
             callbacks.append((name, id(sc)))
         class Handler:
             async def begin_request(self, sc):

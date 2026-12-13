@@ -4,6 +4,7 @@
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT)
 #   file for details.
 
+from .properties import Properties
 from abc import ABC, abstractmethod
 from typing import Optional, Any
 
@@ -55,8 +56,9 @@ class DataConnectorConfig(ABC):
     def to_dict(self) -> dict[str, Any]:
         pass
 
-    def get_property(self, name: str) -> Any:
-        return None
+    @property
+    def properties(self) -> Properties:
+        return Properties()
 
 
 class HttpDataConnectorConfig(DataConnectorConfig):
@@ -64,7 +66,7 @@ class HttpDataConnectorConfig(DataConnectorConfig):
     def __init__(self, id: int, name: str, implementation: DataConnectorImplementation,
                  host: Optional[str] = None, port: Optional[int] = None,
                  module: Optional[str] = None, use_dedicated_listener: bool = False,
-                 properties: Optional[dict[str, Any]] = None):
+                 properties: Optional[Properties] = None):
         self._id = id
         self._name = name
         self._implementation = implementation
@@ -72,7 +74,7 @@ class HttpDataConnectorConfig(DataConnectorConfig):
         self._port = port
         self._module = module
         self._use_dedicated_listener = use_dedicated_listener
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -121,10 +123,11 @@ class HttpDataConnectorConfig(DataConnectorConfig):
             result["module"] = self._module
         if self._use_dedicated_listener:
             result["useDedicatedListener"] = self._use_dedicated_listener
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class GrpcDataConnectorConfig(DataConnectorConfig):
@@ -132,7 +135,7 @@ class GrpcDataConnectorConfig(DataConnectorConfig):
     def __init__(self, id: int, name: str, implementation: DataConnectorImplementation,
                  address: Optional[str] = None, module: Optional[str] = None,
                  connections_count: int = 1,
-                 properties: Optional[dict[str, Any]] = None):
+                 properties: Optional[Properties] = None):
         self._id = id
         self._name = name
         self._implementation = implementation
@@ -141,7 +144,7 @@ class GrpcDataConnectorConfig(DataConnectorConfig):
         if connections_count < 1:
             raise ValueError("gRPC connections_count must be at least 1")
         self._connections_count = connections_count
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -183,10 +186,11 @@ class GrpcDataConnectorConfig(DataConnectorConfig):
         if self._module is not None:
             result["module"] = self._module
         result["connectionsCount"] = self._connections_count
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class KafkaDataConnectorConfig(DataConnectorConfig):
@@ -198,7 +202,7 @@ class KafkaDataConnectorConfig(DataConnectorConfig):
                  security_protocol: KafkaSecurityProtocol = KafkaSecurityProtocol.PLAINTEXT,
                  sasl_mechanism: KafkaSaslMechanism = KafkaSaslMechanism.PLAIN,
                  username: Optional[str] = None, password: Optional[str] = None,
-                 properties: Optional[dict[str, Any]] = None):
+                 properties: Optional[Properties] = None):
         self._id = id
         self._name = name
         self._implementation = implementation
@@ -211,7 +215,7 @@ class KafkaDataConnectorConfig(DataConnectorConfig):
         self._sasl_mechanism = sasl_mechanism
         self._username = username
         self._password = password
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -288,20 +292,21 @@ class KafkaDataConnectorConfig(DataConnectorConfig):
             result["username"] = self._username
         if self._password is not None:
             result["password"] = self._password
-        return result
+        return {**self.properties._to_dict(), **result}
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class CustomDataConnectorConfig(DataConnectorConfig):
 
     def __init__(self, id: int, name: str, implementation: DataConnectorImplementation,
-                 properties: Optional[dict[str, Any]] = None):
+                 properties: Optional[Properties] = None):
         self._id = id
         self._name = name
         self._implementation = implementation
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -321,25 +326,27 @@ class CustomDataConnectorConfig(DataConnectorConfig):
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **self.properties._to_dict(),
             "id": self._id,
             "name": self._name,
             "type": self.type.value,
             "implementation": self._implementation.value,
         }
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class CronDataConnectorConfig(DataConnectorConfig):
 
     def __init__(self, id: int, name: str,
                  implementation: DataConnectorImplementation,
-                 properties: Optional[dict[str, Any]] = None):
+                 properties: Optional[Properties] = None):
         self._id = id
         self._name = name
         self._implementation = implementation
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -359,14 +366,16 @@ class CronDataConnectorConfig(DataConnectorConfig):
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **self.properties._to_dict(),
             "id": self._id,
             "name": self._name,
             "type": self.type.value,
             "implementation": self._implementation.value,
         }
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties
 
 
 class TemporalDataConnectorConfig(DataConnectorConfig):
@@ -386,7 +395,7 @@ class TemporalDataConnectorConfig(DataConnectorConfig):
         tls_cert_file: str = "",
         tls_key_file: str = "",
         worker_stop_timeout: int = 0,
-        properties: Optional[dict[str, Any]] = None,
+        properties: Optional[Properties] = None,
     ):
         if not address:
             raise ValueError("Temporal address must not be empty")
@@ -405,7 +414,7 @@ class TemporalDataConnectorConfig(DataConnectorConfig):
         self._tls_cert_file = tls_cert_file
         self._tls_key_file = tls_key_file
         self._worker_stop_timeout = worker_stop_timeout
-        self._properties = properties or {}
+        self._properties = properties if properties is not None else Properties()
 
     @property
     def id(self) -> int:
@@ -465,6 +474,7 @@ class TemporalDataConnectorConfig(DataConnectorConfig):
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **self.properties._to_dict(),
             "id": self._id,
             "name": self._name,
             "type": self.type.value,
@@ -481,5 +491,6 @@ class TemporalDataConnectorConfig(DataConnectorConfig):
             "workerStopTimeout": self._worker_stop_timeout,
         }
 
-    def get_property(self, name: str) -> Any:
-        return self._properties.get(name)
+    @property
+    def properties(self) -> Properties:
+        return self._properties

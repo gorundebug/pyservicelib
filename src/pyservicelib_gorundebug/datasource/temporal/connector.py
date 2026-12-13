@@ -407,6 +407,7 @@ class Connector(ManagedDataConnector):
             self._environment.config.model_dump(
                 mode="json",
                 by_alias=True,
+                serialize_as_any=True,
                 exclude={"runtime_config"},
                 exclude_none=True,
             ),

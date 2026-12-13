@@ -43,7 +43,7 @@ def graph_config():
     )
     source = StreamConfig(id=1, name="schedule", type=TransformationType.Input,
         idService=1, idSource=0, idEndpoint=11, valueType="int", xPos=0, yPos=0,
-        properties={"requestBudgetMs": 1000})
+        **{"requestBudgetMs": 1000})
     output = StreamConfig(id=2, name="work", type=TransformationType.Map,
         idService=1, idSource=1, valueType="int", xPos=0, yPos=0)
     config = ServiceAppConfig(
@@ -81,7 +81,7 @@ class NativeSchedule:
 
         class Handler:
             async def begin_request(self, ctx, sc):
-                assert sc.stream is stream and sc.stream.config.properties["requestBudgetMs"] == 1000
+                assert sc.stream is stream and sc.stream.config.properties.int("requestBudgetMs") == 1000
                 assert sc.stream.environment.log is env.log
                 events.append("begin")
                 return ctx.bounded(timedelta(seconds=0 if mode == "deadline" else 2)), 42

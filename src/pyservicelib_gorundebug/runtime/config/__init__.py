@@ -70,3 +70,5 @@ from .redisstreams import RedisStreamsDataConnectorConfig, RedisStreamsEndpointC
 
 from .pulsar import PulsarDataConnectorConfig, PulsarEndpointConfig
 from .query import PostgreSQLSQLAlchemyDataConnectorConfig, QueryEndpointConfig
+
+from .properties import Properties, PropertyValue, PropertyError

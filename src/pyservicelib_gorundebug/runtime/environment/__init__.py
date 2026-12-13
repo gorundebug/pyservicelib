@@ -6,6 +6,9 @@
 from .environment import (
     AdmissionLifecycle as AdmissionLifecycle,
     ConfigListener as ConfigListener,
+    ConfigListenerFunctions as ConfigListenerFunctions,
+    ConfigApplyContractError as ConfigApplyContractError,
+    config_listener_environment as config_listener_environment,
     Lifecycle as Lifecycle,
     ServiceDependency as ServiceDependency,
     ServiceEnvironment as ServiceEnvironment,
