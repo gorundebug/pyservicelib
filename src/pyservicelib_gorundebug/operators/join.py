@@ -72,7 +72,7 @@ class JoinStream[K: Hashable, T1, T2, R](TypedJoinConsumedStream[K, T1, T2, R]):
         self._join_type = cfg.join_type
         self._collector = Collector[R](None)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
         self._join_link = JoinLink[K, T1, T2, R](self, right_stream)
         self._join_storage = JoinStorageFactory[K]().make_storage(

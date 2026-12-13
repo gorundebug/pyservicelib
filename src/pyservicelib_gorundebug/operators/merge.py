@@ -70,7 +70,7 @@ class MergeStream[T](TypedConsumedStream[T]):
         for i, s in enumerate(streams):
             self._links.append(MergeLink(self, i + 1, s))
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
 
     async def consume(self, value: T) -> None:
         if self._tracer is None or not sampling_enabled():

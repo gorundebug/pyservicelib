@@ -17,7 +17,7 @@ from pyservicelib_gorundebug.runtime.store.hashmap import HashMapJoinStorage
 
 async def main():
     env = MagicMock()
-    env.service_config.name = "expiry-policy"
+    env.service_name = "expiry-policy"
     env.metrics.enabled = False
     storage = HashMapJoinStorage(env, SimpleNamespace(
         name="join", ttl=timedelta(milliseconds=10), renew_ttl=False,

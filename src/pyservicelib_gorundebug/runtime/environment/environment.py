@@ -58,12 +58,7 @@ class ServiceEnvironment(ABC):
 
     @property
     @abstractmethod
-    def config(self) -> ServiceAppConfig:
-        pass
-
-    @property
-    @abstractmethod
-    def service_config(self) -> ServiceConfig:
+    def service_name(self) -> str:
         pass
 
     @property
@@ -90,12 +85,12 @@ class ServiceEnvironment(ABC):
 class ServiceDependency(ABC):
 
     @abstractmethod
-    async def get_logs_engine(self, env: ServiceEnvironment) -> Optional[LogsEngine]:
+    async def get_logs_engine(self, config: ServiceConfig, env: ServiceEnvironment) -> Optional[LogsEngine]:
         pass
 
     @abstractmethod
-    async def get_metrics_engine(self, env: ServiceEnvironment) -> Optional[MetricsEngine]:
+    async def get_metrics_engine(self, config: ServiceConfig, env: ServiceEnvironment) -> Optional[MetricsEngine]:
         pass
 
-    async def get_tracing_engine(self, env: ServiceEnvironment) -> Optional[TracingEngine]:
+    async def get_tracing_engine(self, config: ServiceConfig, env: ServiceEnvironment) -> Optional[TracingEngine]:
         return None

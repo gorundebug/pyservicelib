@@ -355,7 +355,7 @@ def _make_tracer(stream: TypedInputStream, env: ServiceExecutionEnvironment) -> 
     tracing = env.tracing
     if tracing is None:
         return None
-    return tracing.tracer(env.service_config.name)
+    return tracing.tracer(env.service_name)
 
 
 class _GrpcTypedEndpointConsumer[HandlerState, ReqT, ResR, T, R, E](DataSourceEndpointConsumer[T, R, E]):

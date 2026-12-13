@@ -382,7 +382,7 @@ def _make_tracer(stream: TypedSinkStreamWithResult, env: ServiceExecutionEnviron
     tracing = env.tracing
     if tracing is None:
         return None
-    return tracing.tracer(env.service_config.name)
+    return tracing.tracer(env.service_name)
 
 
 def make_net_http_endpoint_consumer[HandlerState, T, R, E](

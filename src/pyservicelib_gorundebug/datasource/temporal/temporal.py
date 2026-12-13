@@ -113,7 +113,7 @@ class _TemporalEndpointConsumer[Input, T, R, E](
         tracing = stream.environment.tracing
         self._tracing: Optional[Tracing] = tracing
         self._tracer: Optional[Tracer] = (
-            tracing.tracer(stream.environment.service_config.name)
+            tracing.tracer(stream.environment.service_name)
             if tracing is not None
             else None
         )

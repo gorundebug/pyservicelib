@@ -48,7 +48,7 @@ def _make_metrics_env(executors_count: int = 1) -> tuple[MagicMock, MetricsRecor
     env = _make_env(executors_count)
     metrics = MetricsRecorder()
     env.metrics = metrics
-    env.service_config.name = 'test-svc'
+    env.service_name = 'test-svc'
     return env, metrics
 
 

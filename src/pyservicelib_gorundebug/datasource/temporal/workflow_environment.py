@@ -365,6 +365,10 @@ class TemporalWorkflowEnvironment(ServiceExecutionEnvironment, ServiceExecutionR
         return self._config
 
     @property
+    def service_name(self) -> str:
+        return self._service_config.name
+
+    @property
     def service_config(self) -> ServiceConfig:
         return self._service_config
 

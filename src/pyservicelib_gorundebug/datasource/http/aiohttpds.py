@@ -286,7 +286,7 @@ class _NetHTTPTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCon
         self._tracing = tracing
         self._metrics_enabled = endpoint.environment.metrics.enabled
         self._tracer = (
-            tracing.tracer(stream.environment.service_config.name)
+            tracing.tracer(stream.environment.service_name)
             if tracing is not None
             else None
         )

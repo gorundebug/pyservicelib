@@ -23,7 +23,7 @@ class FlatMapIterableStream[T: Iterable, R](TypedTransformConsumedStream[T, R]):
                          serde=RuntimeHelpers[R](env).make_stream_serde(type_name=cfg.value_type))
         self._source = stream
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     def build(self):

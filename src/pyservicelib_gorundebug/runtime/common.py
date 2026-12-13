@@ -14,7 +14,7 @@ from typing import cast, Iterable
 
 from ..api.models.call_semantics import CallSemantics
 from .environment import ServiceEnvironment, ServiceDependency
-from .config import StreamConfig, Config, LinkId
+from .config import StreamConfig, Config, LinkId, ServiceAppConfig, ServiceConfig
 from .serde import Serializer, StreamSerializer, TypedStreamSerde, StreamKeyValueSerde
 from .serde import TypedStreamKeyValueSerde, StreamSerde, Serde
 from .store import Storage
@@ -720,12 +720,7 @@ class Stream(ABC):
 
     @property
     @abstractmethod
-    def config(self) -> StreamConfig:
-        pass
-
-    @property
-    @abstractmethod
-    def environment(self) -> "ServiceExecutionEnvironment":
+    def environment(self) -> "ServiceEnvironment":
         pass
 
     @property
@@ -1111,6 +1106,17 @@ class TypedMultiJoinConsumedStream[K: Hashable, T, R](TypedTransformConsumedStre
 
 
 class ServiceExecutionEnvironment(ServiceEnvironment):
+
+    @property
+    @abstractmethod
+    def service_config(self) -> ServiceConfig:
+        pass
+
+    @property
+    @abstractmethod
+    def config(self) -> ServiceAppConfig:
+        pass
+
     def substream_now(self) -> datetime:
         return datetime.now(timezone.utc)
 
@@ -1219,8 +1225,6 @@ class ServiceExecutionEnvironment(ServiceEnvironment):
     def register_http_handler(self, path: str, handler: Callable[..., Any], method: str = '*') -> None:
         pass
 
-    def service_context(self) -> Any:
-        return self
 
 
 @dataclass(frozen=True, slots=True)
@@ -1357,13 +1361,13 @@ class ParallelsCollector[T](Collect[T]):
 class StreamContext[T, R, E]:
     """Bundles the typed input stream, result stream, and collectors for datasource handlers."""
 
-    stream: "TypedInputStream[T, R, E]"
-    result_stream: Optional["TypedStream[R]"]
+    stream: Stream
+    result_stream: Optional[Stream]
     _collect: Collect[T]
     _error_collect: Collect[E]
 
     def __init__(self, stream: "TypedInputStream[T, R, E]",
-                 result_stream: Optional["TypedStream[R]"],
+                 result_stream: Optional[Stream],
                  collect: Collect[T],
                  error_collect: Collect[E]):
         self.stream = stream
@@ -1381,7 +1385,7 @@ class StreamContext[T, R, E]:
 class SinkStreamContext[T, R, E]:
     """Bundles a result-producing stream and collectors for sink/Query handlers."""
 
-    stream: "TypedStream[R]"
+    stream: Stream
     _collect: Collect[R]
     _error_collect: Collect[E]
 

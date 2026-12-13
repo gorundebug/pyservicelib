@@ -41,7 +41,7 @@ class KeyByStream[T, K, V](TypedTransformConsumedStream[T, KeyValue[K, V]]):
         self._f = KeyByFunctionContext[T, K, V](self, fn)
         self._collector = Collector[KeyValue[K, V]](None)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     @property

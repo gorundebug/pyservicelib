@@ -43,7 +43,7 @@ class QueuedPool:
         self._target = self._configured_count()
         self._wg = _AsyncWaitGroup()
         scope = env.metrics.scope(
-            "priority_task_pool" if priority else "task_pool", {"service": env.service_config.name, "name": name}
+            "priority_task_pool" if priority else "task_pool", {"service": env.service_name, "name": name}
         )
         self._gauge_queue_length = scope.gauge(
             "queue_length", "Task pool wait queue length", {}

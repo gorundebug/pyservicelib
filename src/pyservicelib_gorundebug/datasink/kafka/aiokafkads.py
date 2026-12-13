@@ -408,7 +408,7 @@ def _make_tracer(stream: Stream, env: ServiceExecutionEnvironment) -> Optional[T
     tracing = env.tracing
     if tracing is None:
         return None
-    return tracing.tracer(env.service_config.name)
+    return tracing.tracer(env.service_name)
 
 
 def _client_options(config: Any) -> dict[str, Any]:

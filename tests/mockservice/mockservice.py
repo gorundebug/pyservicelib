@@ -3,6 +3,8 @@
 #
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT) file for details.
 
+from pyservicelib_gorundebug.runtime.config import ServiceConfig
+
 import asyncio
 import dataclasses
 import os
@@ -320,10 +322,10 @@ class MockServiceConfig(ServiceAppConfig):
 
 
 class MockServiceDependency(ServiceDependency):
-    async def get_logs_engine(self, env: ServiceEnvironment) -> Optional[LogsEngine]:
+    async def get_logs_engine(self, config: ServiceConfig, env: ServiceEnvironment) -> Optional[LogsEngine]:
         return None
 
-    async def get_metrics_engine(self, env: ServiceEnvironment) -> Optional[MetricsEngine]:
+    async def get_metrics_engine(self, config: ServiceConfig, env: ServiceEnvironment) -> Optional[MetricsEngine]:
         return None
 
 

@@ -53,3 +53,13 @@ def test_listener_must_be_synchronous() -> None:
 
     with pytest.raises(TypeError, match="synchronous"):
         ServiceApp().register_config_listener(asynchronous)
+
+
+def test_business_environment_has_no_configuration_getters():
+    from pyservicelib_gorundebug.runtime.environment.environment import ServiceEnvironment
+    from pyservicelib_gorundebug.runtime.common import ServiceExecutionEnvironment
+    assert not hasattr(ServiceEnvironment, "service_config")
+    assert not hasattr(ServiceEnvironment, "config")
+    assert not hasattr(ServiceEnvironment, "service_context")
+    assert hasattr(ServiceExecutionEnvironment, "service_config")
+    assert hasattr(ServiceExecutionEnvironment, "config")

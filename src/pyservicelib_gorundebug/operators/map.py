@@ -39,7 +39,7 @@ class MapStream[T, R](TypedTransformConsumedStream[T, R]):
         self._f = MapFunctionContext[T, R](self, fn)
         self._collector = Collector[R](None)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     @property

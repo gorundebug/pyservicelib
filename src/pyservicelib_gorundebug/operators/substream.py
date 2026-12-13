@@ -116,7 +116,7 @@ class SubStream[T, R](TypedSubStream[T, R]):
             f"substream:{cfg.id}", default=None,
         )
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
 
     @property
     def consumer(self) -> StreamConsumer[T] | None:

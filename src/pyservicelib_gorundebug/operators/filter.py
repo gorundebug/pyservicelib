@@ -37,7 +37,7 @@ class FilterStream[T](TypedConsumedStream[T]):
         self._source = stream
         self._f = FilterFunctionContext[T](self, fn)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     async def consume(self, value: T) -> None:

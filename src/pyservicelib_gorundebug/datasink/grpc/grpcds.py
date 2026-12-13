@@ -1191,7 +1191,7 @@ def _make_tracer(stream: TypedSinkStreamWithResult) -> Optional[Tracer]:
     tracing = stream.environment.tracing
     if tracing is None:
         return None
-    return tracing.tracer(stream.environment.service_config.name)
+    return tracing.tracer(stream.environment.service_name)
 
 
 # ---------------------------------------------------------------------------

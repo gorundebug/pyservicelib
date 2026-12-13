@@ -73,7 +73,7 @@ class MultiJoinStream[K: Hashable, T, R](TypedMultiJoinConsumedStream[K, T, R]):
         self._links = []
         self._collector = Collector[R](None)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
         self._join_storage = JoinStorageFactory[K]().make_storage(
             cfg.join_storage, env, _MultiJoinStorageConfig(cfg))

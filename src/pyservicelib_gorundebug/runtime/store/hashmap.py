@@ -72,7 +72,7 @@ class HashMapJoinStorage[K: Hashable, V](JoinStorage[K]):
         self._metrics_enabled = env.metrics.enabled
 
         scope = env.metrics.scope('hashmap_join_storage', {
-            'service': env.service_config.name,
+            'service': env.service_name,
             'name': cfg.name,
         })
         self._gauge_count = scope.gauge('count', 'Elements count stored in a join storage', {})

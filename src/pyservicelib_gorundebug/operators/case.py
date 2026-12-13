@@ -78,7 +78,7 @@ class CaseStream[T](TypedCaseStream[T]):
         self._build_switch = build_switch
         self._when_func = None
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     def add_stream(self, stream: TypedWhenStream) -> None:

@@ -228,7 +228,7 @@ class TypedCustomEndpointConsumer[HandlerState, T, R, E](
         self._stopped = False
         self._ctx = None
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         self._pending = None
 
         if self._has_result:

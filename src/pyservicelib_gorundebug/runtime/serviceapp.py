@@ -223,9 +223,6 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
             raise RuntimeError("HTTP server was not initialized for application")
         self._aiohttp_app.router.add_route(method, path, handler)
 
-    def service_context(self) -> Any:
-        return self
-
     async def service_init(
         self,
         name: str,
@@ -247,9 +244,9 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
 
         dep = self.service_dependency
         if dep is not None:
-            logs_engine = await dep.get_logs_engine(self)
-            metrics_engine = await dep.get_metrics_engine(self)
-            tracing_engine = await dep.get_tracing_engine(self)
+            logs_engine = await dep.get_logs_engine(service_config, self)
+            metrics_engine = await dep.get_metrics_engine(service_config, self)
+            tracing_engine = await dep.get_tracing_engine(service_config, self)
 
         if logs_engine is None:
             self._logs_engine = await create_asynclog_engine()
@@ -747,6 +744,10 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
     @property
     def config(self) -> ServiceAppConfig:
         return self._config
+
+    @property
+    def service_name(self) -> str:
+        return self.service_config.name
 
     @property
     def service_config(self) -> ServiceConfig:

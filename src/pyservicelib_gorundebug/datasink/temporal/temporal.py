@@ -135,7 +135,7 @@ class _TemporalSinkConsumer[HandlerState, T, R, E](
         tracing = endpoint.datasink.environment.tracing
         self._tracing: Optional[Tracing] = tracing
         self._tracer: Optional[Tracer] = (
-            tracing.tracer(endpoint.datasink.environment.service_config.name)
+            tracing.tracer(endpoint.datasink.environment.service_name)
             if tracing is not None
             else None
         )

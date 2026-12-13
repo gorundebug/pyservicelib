@@ -36,7 +36,7 @@ class SinkStream[T, E](TypedSinkStream[T, E]):
         )
         env.runtime.register_stream(self)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     async def consume(self, value: T) -> None:
@@ -91,7 +91,7 @@ class SinkStreamWithResult[T, R, E](TypedSinkStreamWithResult[T, R, E]):
         )
         env.runtime.register_stream(self)
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
 
     @property

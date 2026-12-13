@@ -53,7 +53,7 @@ class InputStream[T, R, E](TypedInputStream[T, R, E]):
         self._result_link = None
         self._result_source = None
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
 
     @property
     def endpoint_id(self) -> int:
@@ -135,7 +135,7 @@ class InputKVStream[K, V, R, E](TypedInputStream[KeyValue[K, V], R, E]):
         self._result_link = None
         self._result_source = None
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
 
     @property
     def endpoint_id(self) -> int:

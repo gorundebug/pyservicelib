@@ -53,7 +53,7 @@ class _MockServiceConfig:
 
 class _MockEnv:
     metrics = _NoopMetrics()
-    service_config = _MockServiceConfig()
+    service_name = "test"
 
 
 _ENV = _MockEnv()

@@ -31,7 +31,7 @@ class DelayPoolImpl(DelayPool):
         self._stopped = False
         self._stop_task: asyncio.Task[Any] | None = None
         self._wg = _AsyncWaitGroup()
-        scope = env.metrics.scope('delay_pool', {'service': env.service_config.name})
+        scope = env.metrics.scope('delay_pool', {'service': env.service_name})
         self._gauge_wait_queue_length = scope.gauge('wait_queue_length', 'Delay pool wait queue length', {})
         self._tasks_total = scope.counter('tasks_total', 'Total number of tasks executed by delay pool', {})
         self._execution_duration = scope.histogram('task_execution_duration_seconds', 'Task execution duration in seconds', {})

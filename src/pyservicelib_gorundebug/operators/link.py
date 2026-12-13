@@ -31,7 +31,7 @@ class LinkStream[T](TypedLinkStream[T]):
         self._consumer = None
         self._caller = None
         tracing = env.tracing
-        self._tracer = tracing.tracer(env.service_config.name) if tracing is not None else None
+        self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
 
     async def consume(self, value: T) -> None:
         if self._tracer is None or not sampling_enabled():
