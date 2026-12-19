@@ -76,7 +76,6 @@ def test_temporal_config_preserves_connection_and_job_contract() -> None:
         connector.id,
         TemporalExecutionType.ACTIVITY,
         enabled=True,
-        tracing_enabled=True,
         task_queue="reconcile",
         activity_start_to_close_timeout=30_000,
         maximum_attempts=3,
@@ -87,11 +86,22 @@ def test_temporal_config_preserves_connection_and_job_contract() -> None:
     assert connector.namespace == "default"
     assert connector.worker_stop_timeout == 5_000
     assert endpoint.task_queue == "reconcile"
-    assert endpoint.tracing_enabled
+    assert not endpoint.tracing_enabled
+    assert "tracingEnabled" not in endpoint.to_dict()
     assert endpoint.temporal_execution_type is TemporalExecutionType.ACTIVITY
     assert endpoint.activity_start_to_close_timeout == 30_000
     assert endpoint.maximum_attempts == 3
     assert endpoint.max_concurrent_activities == 8
+
+
+def test_temporal_tracing_policy_is_workflow_only() -> None:
+    workflow = TemporalEndpointConfig(1, "workflow", 2, TemporalExecutionType.WORKFLOW,
+                                      tracing_enabled=True, max_concurrent_workflow_tasks=1)
+    assert workflow.tracing_enabled
+    assert workflow.to_dict()["tracingEnabled"] is True
+    from pyservicelib_gorundebug.runtime.config.config import EndpointConfig
+    assert EndpointConfig(id=1, name="workflow", idDataConnector=2,
+                          functionName="Run", temporalExecutionType="Workflow", tracingEnabled=True).tracing_enabled
 
 
 def test_temporal_config_rejects_non_operational_values() -> None:

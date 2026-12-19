@@ -595,6 +595,10 @@ class TemporalEndpointConfig(CronEndpointConfig):
         self._maximum_attempts = maximum_attempts
 
     @property
+    def tracing_enabled(self) -> bool:
+        return self._temporal_execution_type is TemporalExecutionType.WORKFLOW and self._tracing_enabled
+
+    @property
     def task_queue(self) -> str:
         return self._task_queue
 
@@ -632,6 +636,8 @@ class TemporalEndpointConfig(CronEndpointConfig):
 
     def to_dict(self) -> dict[str, Any]:
         result = super().to_dict()
+        if self._temporal_execution_type is TemporalExecutionType.ACTIVITY:
+            result.pop("tracingEnabled", None)
         result.update(
             {
                 "taskQueue": self._task_queue,

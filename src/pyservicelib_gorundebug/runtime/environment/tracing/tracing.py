@@ -202,6 +202,8 @@ def sampling_requested_by_carrier(carrier: Mapping[str, str]) -> bool:
 def data_source_endpoint_tracing_enabled(environment: EndpointTracingEnvironment, endpoint_id: int) -> bool:
     """Read the current reloadable source-endpoint tracing policy."""
     endpoint = environment.config.get_endpoint_config_by_id(endpoint_id)
+    if getattr(endpoint, "temporal_execution_type", None) == "Activity":
+        return False
     return bool(endpoint.tracing_enabled)
 
 
