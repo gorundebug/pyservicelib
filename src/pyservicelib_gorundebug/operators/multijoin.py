@@ -48,9 +48,9 @@ class MultiJoinFunctionContext[K: Hashable, T, R](StreamFunction[R]):
         super().__init__(stream)
         self._fn = fn
 
-    async def call(self, key: K, values: list[list[Any]], out: Collect[R]) -> bool:
+    async def call(self, key: K, values: list[list[Any]], out: Collect[R], error: Exception | None) -> bool:
         self.before_call()
-        result = await self._fn.multi_join(self._stream, key, values, out)
+        result = await self._fn.multi_join(self._stream, key, values, out, error)
         self.after_call()
         return result
 
@@ -76,7 +76,8 @@ class MultiJoinStream[K: Hashable, T, R](TypedMultiJoinConsumedStream[K, T, R]):
         self._tracer = tracing.tracer(env.service_name) if tracing is not None else None
         stream.consumer = self
         self._join_storage = JoinStorageFactory[K]().make_storage(
-            cfg.join_storage, env, _MultiJoinStorageConfig(cfg))
+            cfg.join_storage, env, _MultiJoinStorageConfig(cfg),
+            lambda index: stream.serde.value_serializer if index == 0 else self._links[index - 1].value_serializer)
         self.environment.runtime.register_storage(self._join_storage)
 
     @property
@@ -90,9 +91,12 @@ class MultiJoinStream[K: Hashable, T, R](TypedMultiJoinConsumedStream[K, T, R]):
         self._collector = Collector(self._caller)
 
     async def _consume(self, key: K, index: int, value: Any):
-        async def _join_callback(values: list[list[Any]]) -> bool:
+        async def _join_callback(values: list[list[Any]], error: Exception | None) -> bool:
+            if error is not None:
+                await self._f.call(key, [], self._collector, error)
+                return False
             if len(values) > 0 and len(values[0]) > 0:
-                return await self._f.call(key, values, self._collector)
+                return await self._f.call(key, values, self._collector, None)
             return False
 
         await self._join_storage.join_value(key, index, value, _join_callback)
@@ -124,6 +128,10 @@ class MultiJoinLinkStream(Stream, ABC):
     def __init__(self, serde: Serializer):
         self._index = 0
         self._serde = serde
+
+    @property
+    def value_serializer(self) -> Serializer:
+        return self._serde
 
     def serialize_value(self, value: Any) -> bytearray:
         return self._serde.serialize_obj(value, bytearray())

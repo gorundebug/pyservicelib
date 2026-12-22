@@ -7,6 +7,7 @@ import pytest
 
 from pyservicelib_gorundebug.api.models.call_semantics import CallSemantics
 from pyservicelib_gorundebug.api.models.transformation_type import TransformationType
+from pyservicelib_gorundebug.operators.convert import ConvertStream
 from pyservicelib_gorundebug.operators.filter import FilterStream
 from pyservicelib_gorundebug.operators.functions import FilterFunction, MapFunction
 from pyservicelib_gorundebug.operators.map import MapStream
@@ -17,7 +18,7 @@ from pyservicelib_gorundebug.runtime.common import (
 )
 from pyservicelib_gorundebug.runtime.config import StreamConfig
 from pyservicelib_gorundebug.runtime.config.stream_types import (
-    FilterStreamConfig, MapStreamConfig, MergeStreamConfig, SplitStreamConfig,
+    ConvertStreamConfig, FilterStreamConfig, MapStreamConfig, MergeStreamConfig, SplitStreamConfig,
 )
 from pyservicelib_gorundebug.runtime.serde import Serde, StreamSerde
 
@@ -47,8 +48,8 @@ class _Identity(MapFunction[object, object]):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("async_link", [False, True])
-async def test_direct_pipeline_inherits_serde_without_serializing(async_link: bool) -> None:
+@pytest.mark.parametrize("convert", [False, True])
+async def test_direct_pipeline_inherits_serde_without_serializing(convert: bool) -> None:
     configurations = {
         stream_id: StreamConfig(
             id=stream_id, name=f"node-{stream_id}", idSource=0,
@@ -57,7 +58,7 @@ async def test_direct_pipeline_inherits_serde_without_serializing(async_link: bo
         for stream_id, kind in enumerate((
             TransformationType.Input, TransformationType.Split,
             TransformationType.Filter, TransformationType.Filter,
-            TransformationType.Merge, TransformationType.Map,
+            TransformationType.Merge, TransformationType.Convert if convert else TransformationType.Map,
             TransformationType.Map,
         ), start=1)
     }
@@ -79,7 +80,7 @@ async def test_direct_pipeline_inherits_serde_without_serializing(async_link: bo
         config=SimpleNamespace(
             get_stream_config_by_id=configurations.__getitem__,
             get_link=lambda _source, _target: SimpleNamespace(
-                call_semantics=CallSemantics.FunctionCall, var_async=async_link,
+                call_semantics=CallSemantics.FunctionCall, order=None,
             ),
         ),
         runtime=SimpleNamespace(
@@ -96,7 +97,10 @@ async def test_direct_pipeline_inherits_serde_without_serializing(async_link: bo
     left = FilterStream(FilterStreamConfig(configurations[3]), first, _Accept())
     right = FilterStream(FilterStreamConfig(configurations[4]), second, _Accept())
     merge = MergeStream(MergeStreamConfig(configurations[5]), left, right)
-    mapped = MapStream(MapStreamConfig(configurations[6]), merge, _Identity())
+    if convert:
+        mapped = ConvertStream[object, object](ConvertStreamConfig(configurations[6]), merge, lambda value: value)
+    else:
+        mapped = MapStream(MapStreamConfig(configurations[6]), merge, _Identity())
     observed: list[object] = []
 
     class Terminal(TypedConsumedStream[object]):

@@ -127,19 +127,14 @@ class Caller[T](Consumer[T], ABC):
         else:
             self._trace_attrs = ()
 
-    @property
-    def is_async(self) -> bool:
-        return False
 
 
 class DirectCaller[T](Caller[T]):
 
     def __init__(self, source: "TypedStream[T]", statistics: CallerStatistics,
                  tracer: Optional[Tracer] = None,
-                 messages_counter: Optional[Int64Counter] = None,
-                 async_: bool = False):
+                 messages_counter: Optional[Int64Counter] = None):
         super().__init__(source=source, statistics=statistics, tracer=tracer, messages_counter=messages_counter)
-        self._async = async_
 
     async def consume(self, value: T):
         self._statistics.inc()
@@ -156,9 +151,6 @@ class DirectCaller[T](Caller[T]):
         finally:
             span.end()
 
-    @property
-    def is_async(self) -> bool:
-        return self._async
 
 
 class TaskPoolCaller[T](Caller[T]):
@@ -205,9 +197,6 @@ class TaskPoolCaller[T](Caller[T]):
             span.end()
             raise
 
-    @property
-    def is_async(self) -> bool:
-        return True
 
 
 class PriorityTaskPoolCaller[T](Caller[T]):
@@ -263,9 +252,6 @@ class PriorityTaskPoolCaller[T](Caller[T]):
             span.end()
             raise
 
-    @property
-    def is_async(self) -> bool:
-        return True
 
 
 class ParallelCaller[T](Caller[T]):
@@ -296,9 +282,6 @@ class ParallelCaller[T](Caller[T]):
 
         self._source.environment.create_task(_task)
 
-    @property
-    def is_async(self) -> bool:
-        return True
 
 
 class Collect[T](ABC):
@@ -387,13 +370,8 @@ class RuntimeHelpers[T]:
         tracer = tracing.tracer(service_config.name) if tracing is not None else None
 
         if call_semantics == CallSemantics.FunctionCall:
-            async_ = bool(
-                link is not None
-                and link.call_semantics == CallSemantics.FunctionCall
-                and link.var_async
-            )
             return DirectCaller[T](source=source, statistics=statistics, tracer=tracer,
-                                   messages_counter=messages_counter, async_=async_)
+                                   messages_counter=messages_counter)
 
         elif call_semantics == CallSemantics.TaskPool:
             if link is None:

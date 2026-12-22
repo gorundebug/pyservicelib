@@ -20,7 +20,7 @@ from typing_extensions import Self
 
 class TransformationType(int, Enum):
     """
-    The operator type for a stream node. Determines the node's role in the dataflow graph and the signature of the generated stub.  - `Input` (1): ingests data from an external source via a data connector endpoint - `Map` (2): transforms each element T → R - `Filter` (3): discards elements that do not satisfy a predicate - `Join` (4): combines two keyed streams (KeyValue[K,T1] + KeyValue[K,T2] → R) - `MultiJoin` (5): combines N keyed streams into a single output - `Process` (6): transforms T → R with a side-output error stream E - `FlatMap` (7): expands one element T into zero or more R - `FlatMapIterable` (8): expands T into an iterable of R without a user function - `KeyBy` (9): partitions a stream into keyed sub-streams (T → KeyValue[K,V]) - `Merge` (10): merges multiple streams of the same type T - `Split` (11): broadcasts one stream to multiple downstream consumers - `Case` (12): routes each element to one of N typed branches (switch/case) - `Sink` (13): sends data to an external destination via a data connector endpoint - `CycleLink` (14): feeds output back into an earlier node in the graph - `Error` (15): receives error elements from a Process node's error output - `Delay` (16): defers downstream delivery by a computed duration - `When` (17): a typed branch of a Case node - `SubStream` (18): a service-local callable entry whose source supplies results - `Query` (19): executes an endpoint operation and emits zero or more results; completion is internal EndRequest
+    The operator type for a stream node. Determines the node's role in the dataflow graph and the signature of the generated stub.  - `Input` (1): ingests data from an external source via a data connector endpoint - `Map` (2): transforms each element T → R - `Filter` (3): discards elements that do not satisfy a predicate - `Join` (4): combines two keyed streams (KeyValue[K,T1] + KeyValue[K,T2] → R) - `MultiJoin` (5): combines N keyed streams into a single output - `Process` (6): transforms T → R with a side-output error stream E - `FlatMap` (7): expands one element T into zero or more R - `FlatMapIterable` (8): expands T into an iterable of R without a user function - `KeyBy` (9): partitions a stream into keyed sub-streams (T → KeyValue[K,V]) - `Merge` (10): merges multiple streams of the same type T - `Split` (11): broadcasts one stream to multiple downstream consumers - `Case` (12): routes each element to one of N typed branches (switch/case) - `Sink` (13): sends data to an external destination via a data connector endpoint - `CycleLink` (14): feeds output back into an earlier node in the graph - `Error` (15): receives error elements from a Process node's error output - `Delay` (16): defers downstream delivery by a computed duration - `When` (17): a typed branch of a Case node - `SubStream` (18): a service-local callable entry whose source supplies results - `Query` (19): executes an endpoint operation and emits zero or more results; completion is internal EndRequest - `Convert` (20): converts each element using the language type system without a user function
     """
 
     """
@@ -46,6 +46,7 @@ class TransformationType(int, Enum):
     When = 17
     SubStream = 18
     Query = 19
+    Convert = 20
 
     @classmethod
     def from_json(cls, json_str: str) -> Self:

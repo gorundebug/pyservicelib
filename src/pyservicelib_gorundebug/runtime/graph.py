@@ -142,22 +142,22 @@ def runtime_to_stream_app(app: "ServiceApp") -> StreamApp:
         if li.from_id not in registered_streams or li.to_id not in registered_streams:
             continue
         cs = li.call_semantics
-        if cs == CallSemantics.Inherited or cs == default_cs:
+        link_config = config.get_link(li.from_id, li.to_id)
+        if (cs == CallSemantics.Inherited or cs == default_cs) and (link_config is None or link_config.order is None):
             continue
         link_data: dict[str, object] = {
             "from": li.from_id,
             "to": li.to_id,
             "callSemantics": cs,
         }
-        link_config = config.get_link(li.from_id, li.to_id)
         if link_config is not None:
             source_config = config.get_stream_config_by_id(li.from_id)
             is_outgoing = (
                 svc_cfg is not None and source_config.id_service == svc_cfg.id
             )
-            if cs == CallSemantics.FunctionCall and is_outgoing:
-                link_data["async"] = bool(link_config.var_async)
-            elif cs in (CallSemantics.TaskPool, CallSemantics.PriorityTaskPool):
+            if link_config.order is not None and is_outgoing:
+                link_data["order"] = link_config.order
+            if cs in (CallSemantics.TaskPool, CallSemantics.PriorityTaskPool):
                 selected_pool_name = (
                     link_config.pool_name
                     if is_outgoing

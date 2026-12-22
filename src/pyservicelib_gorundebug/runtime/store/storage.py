@@ -53,5 +53,5 @@ class JoinStorageConfig(ABC):
 class JoinStorage[K: Hashable](Storage):
 
     @abstractmethod
-    async def join_value(self, key: K, index: int, value: Any, callback: Callable[[list[list[Any]]], Any]):
+    async def join_value(self, key: K, index: int, value: Any, callback: Callable[[list[list[Any]], Exception | None], Any]):
         pass

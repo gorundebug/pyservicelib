@@ -47,6 +47,7 @@ _MDI_SCHEDULED_WORKFLOW = "M18,11V12.5C21.19,12.5 23.09,16.05 21.33,18.71L20.24,
 _STREAM_ICON_MAP: dict[TransformationType, str] = {
     TransformationType.Input: _MDI_DATABASE_ARROW_RIGHT,
     TransformationType.Map: _MDI_ARROW_LEFT_RIGHT,
+    TransformationType.Convert: _MDI_ARROW_LEFT_RIGHT,
     TransformationType.Filter: _MDI_FILTER,
     TransformationType.Join: _MDI_CALL_MERGE,
     TransformationType.MultiJoin: _MDI_CALL_MERGE,

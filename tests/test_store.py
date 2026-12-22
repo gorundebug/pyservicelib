@@ -51,7 +51,12 @@ class _MockServiceConfig:
     name = "test"
 
 
+class _MockLogger:
+    def error(self, *_): pass
+
+
 class _MockEnv:
+    log = _MockLogger()
     metrics = _NoopMetrics()
     service_name = "test"
 
@@ -166,7 +171,7 @@ async def test_join_value_callback_is_called():
     s = make_storage()
     called = False
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal called
         called = True
         return False
@@ -180,7 +185,7 @@ async def test_join_value_callback_receives_value():
     s = make_storage()
     received = None
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal received
         received = values
         return True
@@ -195,7 +200,7 @@ async def test_join_value_callback_receives_value():
 async def test_join_value_callback_true_removes_item():
     s = make_storage()
 
-    async def cb(values):
+    async def cb(values, _error):
         return True
 
     await s.join_value("k1", 0, 42, cb)
@@ -207,7 +212,7 @@ async def test_join_value_callback_true_removes_item():
 async def test_join_value_callback_false_keeps_item():
     s = make_storage()
 
-    async def cb(values):
+    async def cb(values, _error):
         return False
 
     await s.join_value("k1", 0, "v", cb)
@@ -219,7 +224,7 @@ async def test_join_value_index_one_creates_two_slots():
     s = make_storage()
     received = None
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal received
         received = values
         return False
@@ -235,7 +240,7 @@ async def test_join_value_accumulates_values_on_same_key():
     s = make_storage()
     results = []
 
-    async def cb(values):
+    async def cb(values, _error):
         results.append([list(v) for v in values])
         return False
 
@@ -251,7 +256,7 @@ async def test_join_value_accumulates_values_on_same_key():
 async def test_join_value_different_keys_are_independent():
     s = make_storage()
 
-    async def cb(values):
+    async def cb(values, _error):
         return False
 
     for key in ["x", "y", "z"]:
@@ -265,7 +270,7 @@ async def test_join_value_callback_true_allows_fresh_item_after_removal():
     s = make_storage()
     call_count = 0
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal call_count
         call_count += 1
         return True
@@ -287,7 +292,7 @@ async def test_expired_item_in_current_is_replaced():
 
     received = None
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal received
         received = values
         return True
@@ -309,7 +314,7 @@ async def test_expired_item_in_prev_is_discarded():
 
     received_fresh = False
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal received_fresh
         received_fresh = True
         return True
@@ -327,7 +332,7 @@ async def test_valid_item_in_prev_is_promoted_to_current():
 
     received = None
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal received
         received = values
         return False
@@ -347,7 +352,7 @@ async def test_valid_item_in_prev_is_promoted_to_current():
 async def test_renew_ttl_updates_deadline():
     s = make_storage(ttl_seconds=10, renew_ttl=True)
 
-    async def cb_first(values):
+    async def cb_first(values, _error):
         return False
 
     await s.join_value("k1", 0, "v1", cb_first)
@@ -357,7 +362,7 @@ async def test_renew_ttl_updates_deadline():
 
     await asyncio.sleep(0.01)
 
-    async def cb_second(values):
+    async def cb_second(values, _error):
         return False
 
     await s.join_value("k1", 0, "v2", cb_second)
@@ -373,7 +378,7 @@ async def test_renew_ttl_moves_item_from_prev_to_current():
     valid_item = Item[str](loop.time() + 3600.0, 1)
     s._prev["k4"] = valid_item
 
-    async def cb(values):
+    async def cb(values, _error):
         return False  # trigger renewTTL path
 
     await s.join_value("k4", 0, "v", cb)
@@ -447,7 +452,7 @@ async def test_after_func_fires_at_deadline_and_removes_item():
     s = make_storage(ttl_seconds=3600)
     called = False
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal called
         called = True
         return False
@@ -475,7 +480,7 @@ async def test_after_func_cancelled_when_item_processed():
     s = make_storage(ttl_seconds=3600)
     call_count = 0
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal call_count
         call_count += 1
         return True  # processed immediately
@@ -493,24 +498,23 @@ async def test_after_func_cancelled_when_item_processed():
 
 
 @pytest.mark.asyncio
-async def test_after_func_not_created_for_infinite_deadline():
-    # Expired context deadline → ttl_seconds=0 → deadline=float('inf') → no after_task
-    # (item has no individual expiry, cleaned up lazily or by explicit callback=True).
+async def test_after_func_not_created_for_expired_deadline():
     s = make_storage(ttl_seconds=3600)
     token = request_deadline.set(datetime.now() - timedelta(seconds=1))
+    observed = []
 
-    async def cb(values):
+    async def cb(values, error):
+        observed.append((values, error))
         return False
 
     try:
         await s.join_value("k1", 0, "v", cb)
     finally:
         request_deadline.reset(token)
-
-    item = s._current.get("k1")
-    assert item is not None
-    assert item.deadline == float('inf')
-    assert item.after_task is None
+    assert len(observed) == 1
+    assert observed[0][0] == []
+    assert isinstance(observed[0][1], ValueError)
+    assert "k1" not in s._current
 
 
 @pytest.mark.asyncio
@@ -518,7 +522,7 @@ async def test_after_func_renew_ttl_preserves_original_context_timer():
     s = make_storage(ttl_seconds=3600, renew_ttl=True)
     call_count = 0
 
-    async def cb(values):
+    async def cb(values, _error):
         nonlocal call_count
         call_count += 1
         return False
@@ -551,7 +555,7 @@ async def test_join_value_request_deadline_overrides_config_ttl():
     loop = asyncio.get_event_loop()
     token = request_deadline.set(datetime.now() + timedelta(milliseconds=50))
 
-    async def cb(values):
+    async def cb(values, _error):
         return False
 
     try:
@@ -566,27 +570,23 @@ async def test_join_value_request_deadline_overrides_config_ttl():
 
 
 @pytest.mark.asyncio
-async def test_join_value_expired_request_deadline_item_has_zero_ttl():
-    # Past deadline → ttl = 0 → item stored with float('inf') deadline
-    # (mirrors Go's zero time.Time — join semantics preserved even for expired contexts).
+async def test_join_value_expired_request_deadline_is_rejected():
     s = make_storage(ttl_seconds=3600)
     token = request_deadline.set(datetime.now() - timedelta(seconds=1))
-    called = False
+    observed = []
 
-    async def cb(values):
-        nonlocal called
-        called = True
-        return False  # keep item to verify it's stored
+    async def cb(values, error):
+        observed.append((values, error))
+        return False
 
     try:
         await s.join_value("k1", 0, "v", cb)
     finally:
         request_deadline.reset(token)
-
-    assert called
-    item = s._current.get("k1")
-    assert item is not None
-    assert item.deadline == float('inf')
+    assert len(observed) == 1
+    assert observed[0][0] == []
+    assert isinstance(observed[0][1], ValueError)
+    assert "k1" not in s._current
 
 
 @pytest.mark.asyncio
@@ -595,7 +595,7 @@ async def test_join_value_no_request_deadline_uses_config_ttl():
     loop = asyncio.get_event_loop()
     before_ts = loop.time()
 
-    async def cb(values):
+    async def cb(values, _error):
         return False
 
     await s.join_value("k1", 0, "v", cb)
@@ -611,7 +611,7 @@ async def test_join_value_renew_ttl_uses_request_deadline_derived_ttl():
     loop = asyncio.get_event_loop()
     token = request_deadline.set(datetime.now() + timedelta(milliseconds=100))
 
-    async def cb(values):
+    async def cb(values, _error):
         return False
 
     try:
@@ -631,7 +631,7 @@ async def test_request_deadline_propagated_to_nested_coroutine():
     token = request_deadline.set(datetime.now() + timedelta(milliseconds=50))
 
     async def nested():
-        async def cb(values):
+        async def cb(values, _error):
             return False
         await s.join_value("k1", 0, "v", cb)
 
@@ -648,23 +648,23 @@ async def test_request_deadline_propagated_to_nested_coroutine():
 # ---------- JoinStorageFactory ----------
 
 def test_join_storage_factory_creates_hashmap():
-    from pyservicelib_gorundebug.api.models.join_storage_type import JoinStorageType
+    from pyservicelib_gorundebug.runtime.config.join_storage_types import JoinStorageGroup, HashMapJoinStorageConfig
     cfg = MockJoinStorageConfig(ttl=timedelta(hours=1))
-    storage: HashMapJoinStorage = JoinStorageFactory.make_storage(JoinStorageType.HashMap, env=_ENV, cfg=cfg)  # type: ignore[arg-type,assignment]
+    storage: HashMapJoinStorage = JoinStorageFactory.make_storage(JoinStorageGroup(hash_map=HashMapJoinStorageConfig()), env=_ENV, cfg=cfg, serializer=None)  # type: ignore[arg-type,assignment]
     assert isinstance(storage, HashMapJoinStorage)
 
 
 def test_join_storage_factory_invalid_type_raises():
-    cfg = MockJoinStorageConfig(ttl=timedelta(hours=1))
+    from pyservicelib_gorundebug.runtime.config.join_storage_types import JoinStorageGroup
     with pytest.raises(ValueError):
-        JoinStorageFactory.make_storage("InvalidType", env=None, cfg=cfg)  # type: ignore
+        JoinStorageGroup.model_validate({"invalidType": {}})  # type: ignore
 
 
 @pytest.mark.asyncio
 async def test_join_sparse_slots_do_not_alias():
-    s = make_storage(ttl_seconds=0)
+    s = make_storage(ttl_seconds=3600)
 
-    async def keep(values):
+    async def keep(values, _error):
         return False
 
     await s.join_value("key", 0, "zero", keep)
@@ -680,12 +680,12 @@ async def test_old_join_callback_cannot_remove_or_republish_replacement(processe
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    async def old_callback(values):
+    async def old_callback(values, _error):
         entered.set()
         await release.wait()
         return processed
 
-    async def keep(values):
+    async def keep(values, _error):
         return False
 
     task = asyncio.create_task(s.join_value("key", 0, "old", old_callback))
@@ -712,11 +712,11 @@ async def test_join_expiry_keeps_original_callback():
     s = make_storage(ttl_seconds=3600)
     calls = []
 
-    async def first(values):
+    async def first(values, _error):
         calls.append("first")
         return False
 
-    async def second(values):
+    async def second(values, _error):
         calls.append("second")
         return False
 
@@ -739,7 +739,7 @@ async def test_join_stop_preserves_accepted_expiration():
     expired = asyncio.Event()
     calls = 0
 
-    async def callback(values):
+    async def callback(values, _error):
         nonlocal calls
         calls += 1
         if calls == 2:
@@ -753,13 +753,9 @@ async def test_join_stop_preserves_accepted_expiration():
 
 
 @pytest.mark.asyncio
-async def test_join_zero_ttl_does_not_start_rotation():
-    s = make_storage(ttl_seconds=0)
-    await s.start(default_context())
-    try:
-        assert s._timer_task is None
-    finally:
-        await s.stop(default_context())
+async def test_join_zero_ttl_rejected_at_initialization():
+    with pytest.raises(ValueError, match="positive TTL"):
+        make_storage(ttl_seconds=0)
 
 
 @pytest.mark.asyncio
@@ -768,12 +764,12 @@ async def test_join_stop_waits_active_callback_but_other_keys_run_concurrently()
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    async def blocked(values):
+    async def blocked(values, _error):
         entered.set()
         await release.wait()
         return True
 
-    async def complete(values):
+    async def complete(values, _error):
         return True
 
     task = asyncio.create_task(s.join_value("first", 0, "value", blocked))
@@ -800,7 +796,7 @@ async def test_join_renewal_does_not_extend_original_request_deadline():
     expired = asyncio.Event()
     calls = 0
 
-    async def callback(values):
+    async def callback(values, _error):
         nonlocal calls
         calls += 1
         if calls == 3:
@@ -833,7 +829,7 @@ async def test_join_request_cancellation_delivers_accepted_expiry_callback():
     expired = asyncio.Event()
     calls = 0
 
-    async def callback(values):
+    async def callback(values, _error):
         nonlocal calls
         calls += 1
         if calls == 2:
@@ -862,7 +858,7 @@ async def test_old_expiry_callback_cannot_remove_replacement():
     release = asyncio.Event()
     calls = 0
 
-    async def first(values):
+    async def first(values, _error):
         nonlocal calls
         calls += 1
         if calls == 2:
@@ -870,7 +866,7 @@ async def test_old_expiry_callback_cannot_remove_replacement():
             await release.wait()
         return False
 
-    async def second(values):
+    async def second(values, _error):
         return False
 
     await s.join_value("key", 0, "old", first)
@@ -890,3 +886,50 @@ async def test_old_expiry_callback_cannot_remove_replacement():
         for timer in list(s._after_tasks):
             timer.cancel()
         await s.stop(default_context())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("storage_name", ["RocksDB", "Aerospike"])
+async def test_native_join_retains_and_retires_serialized_generations(storage_name, tmp_path):
+    import os
+    from pyservicelib_gorundebug.runtime.config.join_storage_types import JoinStorageGroup, RocksDBJoinStorageConfig, AerospikeJoinStorageConfig
+    from pyservicelib_gorundebug.runtime.serde.serde import StringSerde
+
+    hosts = os.environ.get("JOIN_TEST_AEROSPIKE")
+    if storage_name == "Aerospike" and not hosts:
+        pytest.skip("JOIN_TEST_AEROSPIKE is required for the native integration test")
+    config = MockJoinStorageConfig(ttl=timedelta(seconds=30), name="native-join")
+    group = (JoinStorageGroup(rocksdb=RocksDBJoinStorageConfig(path=str(tmp_path))) if storage_name == "RocksDB" else
+             JoinStorageGroup(aerospike=AerospikeJoinStorageConfig(hosts=hosts, namespace="test", set="service_architect_join", timeoutMs=2000)))
+    codec = StringSerde("string")
+
+    async def make():
+        storage = JoinStorageFactory.make_storage(group, _ENV, config, lambda _: codec)
+        await storage.start(default_context())
+        return storage
+
+    storage = await make()
+    observed = []
+
+    async def keep(values, error):
+        assert error is None
+        observed.append(values)
+        return False
+
+    async def complete(values, error):
+        assert error is None
+        observed.append(values)
+        return True
+
+    try:
+        await storage.join_value("order", 0, "first", keep)
+        await storage.join_value("order", 2, "third", keep)
+        await storage.join_value("order", 1, "second", complete)
+        assert observed == [[['first']], [['first'], [], ['third']], [['first'], ['second'], ['third']]]
+        await storage.join_value("restart", 0, "old", keep)
+        await storage.stop(default_context())
+        storage = await make()
+        await storage.join_value("restart", 1, "new", complete)
+        assert observed[-1] == [[], ['new']]
+    finally:
+        await storage.stop(default_context())

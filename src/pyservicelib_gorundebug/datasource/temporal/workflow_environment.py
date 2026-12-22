@@ -24,6 +24,7 @@ from typing import Any, Optional, cast
 from temporalio import workflow
 
 from ...api.models.call_semantics import CallSemantics
+from ...api.models.transformation_type import TransformationType
 from ...runtime.common import (
     ConsumeStatistics,
     DataSink,
@@ -337,6 +338,10 @@ class TemporalWorkflowEnvironment(ServiceExecutionEnvironment, ServiceExecutionR
         self, config: ServiceAppConfig, service_id: int,
         *, noop_metrics: bool = False, noop_tracing: bool = False,
     ) -> None:
+        for stream in config.streams:
+            if (stream.id_service == service_id and stream.type in (TransformationType.Join, TransformationType.MultiJoin)
+                    and (stream.join_storage is None or stream.join_storage.hash_map is None)):
+                raise ValueError(f"Temporal Workflow join {stream.name!r} requires HashMap storage")
         service = config.get_service_config_by_id(service_id)
         if service is None:
             raise ValueError(f"service config {service_id} not found")

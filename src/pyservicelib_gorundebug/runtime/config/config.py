@@ -4,6 +4,7 @@
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT)
 #   file for details.
 from .properties import Properties
+from .join_storage_types import JoinStorageGroup
 from .properties_model import ConfigurationProperties
 
 from typing import Any, Union, Self, cast, Optional, ClassVar, TYPE_CHECKING
@@ -52,6 +53,7 @@ transformation_name_map = {
     TransformationType.Join: "join",
     TransformationType.KeyBy: "keyBy",
     TransformationType.Map: "map",
+    TransformationType.Convert: "convert",
     TransformationType.Merge: "merge",
     TransformationType.MultiJoin: "multiJoin",
     TransformationType.Split: "split",
@@ -67,6 +69,7 @@ class ConfigSettings:
 
 
 class StreamConfig(Stream, ConfigurationProperties):
+    join_storage: JoinStorageGroup | None = Field(default=None, alias="joinStorage")
     # Runtime references use -owner_id for virtual error outputs. Graph-model
     # Stream fields keep their original positive-ID constraints.
     id_source: StrictInt = Field(alias="idSource")
@@ -95,6 +98,7 @@ class StreamConfig(Stream, ConfigurationProperties):
         return (self.type == TransformationType.Input or
                 self.type == TransformationType.SubStream or
                 self.type == TransformationType.Map or
+                self.type == TransformationType.Convert or
                 self.type == TransformationType.Join or
                 self.type == TransformationType.MultiJoin or
                 self.type == TransformationType.FlatMap or
@@ -456,6 +460,10 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
         self.runtime_config = RuntimeConfig()
 
         for stream in self.streams:
+            if stream.type in (TransformationType.Join, TransformationType.MultiJoin) and (stream.ttl is None or stream.ttl <= 0):
+                raise ValueError(f"join {stream.name!r} requires a positive TTL")
+            if stream.type in (TransformationType.Join, TransformationType.MultiJoin) and stream.join_storage is None:
+                raise ValueError(f"join {stream.name!r} requires a storage configuration")
             if stream.name in self.runtime_config.streams_by_name:
                 raise ValueError(f"duplicate stream name: {stream.name}")
             if stream.id in self.runtime_config.streams_by_id:
@@ -520,7 +528,14 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
                 raise ValueError(f"duplicate type name: {tp.name}")
             self.runtime_config.types[tp.name] = cast(TypeConfig, tp)
 
+        orders: set[tuple[int, int]] = set()
         for link in self.links:
+            if link.order is not None:
+                source = self.runtime_config.streams_by_id.get(link.var_from)
+                key = (link.var_from, link.order)
+                if source is None or source.type != TransformationType.Split or link.order <= 0 or key in orders:
+                    raise ValueError("order must be a unique positive integer on an outgoing Split link")
+                orders.add(key)
             link_id = LinkId(from_id=link.var_from, to_id=link.to)
             if link_id in self.runtime_config.links_by_id:
                 raise ValueError(f"duplicate link from={link.var_from} to={link.to}")
@@ -574,6 +589,11 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
         from .stream_types import MapStreamConfig
         cfg = self.get_stream_config_by_name(name)
         return MapStreamConfig(cfg) if cfg is not None else None
+
+    def get_convert_stream_config(self, name: str):
+        from .stream_types import ConvertStreamConfig
+        cfg = self.get_stream_config_by_name(name)
+        return ConvertStreamConfig(cfg) if cfg is not None else None
 
     def get_filter_stream_config(self, name: str):
         from .stream_types import FilterStreamConfig

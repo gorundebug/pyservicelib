@@ -9,6 +9,7 @@ from typing import Optional, cast
 from ...api.models.stream_app import StreamApp
 from ...api.models.service import Service
 from ...api.models.stream import Stream
+from ...api.models.join_storage_settings import JoinStorageSettings
 from ...api.models.data_connector import DataConnector
 from ...api.models.data_connector_type import DataConnectorType
 from ...api.models.endpoint import Endpoint
@@ -74,7 +75,8 @@ def stream_config_to_api(sc: StreamConfig) -> Stream:
         idService=sc.id_service,
         idEndpoint=sc.id_endpoint,
         joinType=sc.join_type,
-        joinStorage=sc.join_storage,
+        joinStorage=sc.join_storage.get().storage_type if sc.join_storage else None,
+        joinStorageConfig=join_storage_settings_to_api(sc),
         pattern=sc.pattern,
         xPos=sc.x_pos,
         yPos=sc.y_pos,
@@ -223,7 +225,7 @@ def link_config_to_api(l: LinkConfig) -> Link:
         "from": l.var_from,
         "to": l.to,
         "callSemantics": cs,
-        "async": l.var_async,
+        "order": l.order,
         "poolName": l.pool_name,
         "priority": l.priority,
     })
@@ -251,3 +253,12 @@ def pool_config_to_api(p: PoolConfig) -> Pool:
         executorsCount=p.executors_count,
         queueCapacity=p.queue_capacity or None,
     )
+
+
+def join_storage_settings_to_api(config: StreamConfig) -> JoinStorageSettings | None:
+    if config.join_storage is None or config.join_storage.hash_map is not None:
+        return None
+    values = config.join_storage.model_dump(by_alias=True, exclude_none=True)
+    if "aerospike" in values:
+        values["aerospike"].pop("password", None)
+    return JoinStorageSettings.model_validate(values)

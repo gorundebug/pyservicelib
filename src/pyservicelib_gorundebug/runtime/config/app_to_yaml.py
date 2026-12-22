@@ -386,6 +386,8 @@ def app_to_yaml(app: StreamApp) -> bytes:
                         s_node["joinType"] = s.join_type.name
                     if s.join_storage is not None:
                         s_node["joinStorage"] = s.join_storage.name
+                    if s.join_storage_config is not None:
+                        s_node["joinStorageConfig"] = s.join_storage_config.to_dict()
                     if s.pattern is not None:
                         s_node["pattern"] = s.pattern.name
                     if s.function_name:
@@ -420,8 +422,8 @@ def app_to_yaml(app: StreamApp) -> bytes:
                 }
                 if l.call_semantics != CallSemantics.Inherited and l.call_semantics != 0:
                     l_node["callSemantics"] = l.call_semantics.name
-                if l.call_semantics == CallSemantics.FunctionCall and l.var_async:
-                    l_node["async"] = True
+                if l.order is not None:
+                    l_node["order"] = l.order
                 if l.pool_name:
                     l_node["poolName"] = l.pool_name
                 if l.priority is not None:

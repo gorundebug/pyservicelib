@@ -5,6 +5,7 @@
 #   file for details.
 
 from ..operators.map import MapStream as Map
+from ..operators.convert import ConvertStream as Convert
 from ..operators.filter import FilterStream as Filter
 from ..operators.flatmap import FlatMapStream as FlatMap
 from ..operators.flatmapiterable import FlatMapIterableStream as FlatMapIterable
@@ -41,6 +42,7 @@ from ..runtime.config.stream_types import (
     InputStreamConfig,
     SubStreamConfig,
     MapStreamConfig,
+    ConvertStreamConfig,
     FilterStreamConfig,
     FlatMapStreamConfig,
     FlatMapIterableStreamConfig,
@@ -98,6 +100,8 @@ __all__ = [
     "MapFunction",
     "MapHandler",
     "MapStreamConfig",
+    "Convert",
+    "ConvertStreamConfig",
     "Merge",
     "MergeStreamConfig",
     "MultiJoin",

@@ -49,7 +49,7 @@ Graph construction, consumer resolution, middleware composition, and metric crea
 
 | Semantics | Behavior |
 |---|---|
-| `FunctionCall` | Await the next consumer directly; `async` changes branch ordering, not execution into a detached task |
+| `FunctionCall` | Await the next consumer directly |
 | `TaskPool` | Schedule work on a named bounded asyncio worker pool |
 | `PriorityTaskPool` | Schedule work using request priority |
 | `Parallel` | Dispatch independently as an asyncio task |

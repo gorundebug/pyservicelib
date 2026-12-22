@@ -20,6 +20,7 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing_extensions import Annotated
+from ..models.join_storage_settings import JoinStorageSettings
 from ..models.join_storage_type import JoinStorageType
 from ..models.join_type import JoinType
 from ..models.process_pattern import ProcessPattern
@@ -43,6 +44,7 @@ class Stream(BaseModel):
     id_endpoint: Optional[StrictInt] = Field(default=None, description="ID of the associated endpoint. Required for Input, Sink and Query nodes; determines which data connector entry/exit point this node uses. ", alias="idEndpoint")
     join_type: Optional[JoinType] = Field(default=None, alias="joinType")
     join_storage: Optional[JoinStorageType] = Field(default=None, alias="joinStorage")
+    join_storage_config: Optional[JoinStorageSettings] = Field(default=None, alias="joinStorageConfig")
     pattern: Optional[ProcessPattern] = None
     x_pos: Union[StrictFloat, StrictInt] = Field(description="Horizontal position of the node in the visual designer canvas.", alias="xPos")
     y_pos: Union[StrictFloat, StrictInt] = Field(description="Vertical position of the node in the visual designer canvas.", alias="yPos")
@@ -57,7 +59,7 @@ class Stream(BaseModel):
     duration: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Fixed delay duration in milliseconds for the Delay operator. Used when the delay is not computed per-element. ")
     pipeline: Optional[StrictStr] = Field(default=None, description="Stream pipeline name ")
     component: Optional[StrictStr] = Field(default=None, description="Optional visual component name for this concrete stream. Used only for observability; does not define a runtime wrapper or occurrence identity. ")
-    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "pattern", "xPos", "yPos", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
+    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "joinStorageConfig", "pattern", "xPos", "yPos", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -98,6 +100,9 @@ class Stream(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of join_storage_config
+        if self.join_storage_config:
+            _dict['joinStorageConfig'] = self.join_storage_config.to_dict()
         return _dict
 
     @classmethod
@@ -121,6 +126,7 @@ class Stream(BaseModel):
             "idEndpoint": obj.get("idEndpoint"),
             "joinType": obj.get("joinType"),
             "joinStorage": obj.get("joinStorage"),
+            "joinStorageConfig": JoinStorageSettings.from_dict(obj["joinStorageConfig"]) if obj.get("joinStorageConfig") is not None else None,
             "pattern": obj.get("pattern"),
             "xPos": obj.get("xPos"),
             "yPos": obj.get("yPos"),

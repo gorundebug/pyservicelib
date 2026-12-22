@@ -75,7 +75,7 @@ async def test_case_serde_identity_and_invalid_indices(
         config=SimpleNamespace(
             get_stream_config_by_id=configs.__getitem__,
             get_link=lambda *_args: SimpleNamespace(
-                call_semantics=CallSemantics.FunctionCall, var_async=False,
+                call_semantics=CallSemantics.FunctionCall, order=None,
             ),
         ),
         runtime=SimpleNamespace(

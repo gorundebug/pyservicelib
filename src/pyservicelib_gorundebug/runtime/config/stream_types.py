@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from ...api.models.join_storage_type import JoinStorageType
+from .join_storage_types import JoinStorageGroup
 from ...api.models.join_type import JoinType
 from .config import StreamConfig
 from .properties import Properties
@@ -93,6 +93,12 @@ class MapStreamConfig(_TypedStreamConfig):
         return self._require_str('value_type', 'value_type')
 
 
+class ConvertStreamConfig(_TypedStreamConfig):
+    @property
+    def value_type(self) -> str:
+        return self._require_str('value_type', 'value_type')
+
+
 class FilterStreamConfig(_TypedStreamConfig):
     pass
 
@@ -120,9 +126,11 @@ class JoinStreamConfig(_TypedStreamConfig):
         return v if v is not None else JoinType.Inner
 
     @property
-    def join_storage(self) -> JoinStorageType:
-        v = self._cfg.join_storage
-        return v if v is not None else JoinStorageType.HashMap
+    def join_storage(self) -> JoinStorageGroup:
+        value = self._cfg.join_storage
+        if value is None:
+            raise ValueError(f"join {self.name!r} requires a storage configuration")
+        return value
 
     @property
     def ttl(self) -> int:
@@ -141,9 +149,11 @@ class MultiJoinStreamConfig(_TypedStreamConfig):
         return self._require_str('value_type', 'value_type')
 
     @property
-    def join_storage(self) -> JoinStorageType:
-        v = self._cfg.join_storage
-        return v if v is not None else JoinStorageType.HashMap
+    def join_storage(self) -> JoinStorageGroup:
+        value = self._cfg.join_storage
+        if value is None:
+            raise ValueError(f"join {self.name!r} requires a storage configuration")
+        return value
 
     @property
     def ttl(self) -> int:

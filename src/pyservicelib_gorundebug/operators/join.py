@@ -46,9 +46,9 @@ class JoinFunctionContext[K: Hashable, T1, T2, R](StreamFunction[R]):
         super().__init__(stream)
         self._fn = fn
 
-    async def call(self, key: K, left_values: list[T1], right_values: list[T2], out: Collect[R]) -> bool:
+    async def call(self, key: K, left_values: list[T1], right_values: list[T2], out: Collect[R], error: Exception | None) -> bool:
         self.before_call()
-        result = await self._fn.join(self._stream, key, left_values, right_values, out)
+        result = await self._fn.join(self._stream, key, left_values, right_values, out, error)
         self.after_call()
         return result
 
@@ -76,7 +76,8 @@ class JoinStream[K: Hashable, T1, T2, R](TypedJoinConsumedStream[K, T1, T2, R]):
         stream.consumer = self
         self._join_link = JoinLink[K, T1, T2, R](self, right_stream)
         self._join_storage = JoinStorageFactory[K]().make_storage(
-            cfg.join_storage, env, _JoinStorageConfig(cfg))
+            cfg.join_storage, env, _JoinStorageConfig(cfg),
+            lambda index: (stream, right_stream)[index].serde.value_serializer)
         self.environment.runtime.register_storage(self._join_storage)
 
     @property
@@ -92,7 +93,10 @@ class JoinStream[K: Hashable, T1, T2, R](TypedJoinConsumedStream[K, T1, T2, R]):
     async def _consume(self, key: K, index: int, value: Any):
         from ..api.models.join_type import JoinType
 
-        async def _join_callback(values: list[list[Any]]) -> bool:
+        async def _join_callback(values: list[list[Any]], error: Exception | None) -> bool:
+            if error is not None:
+                await self._f.call(key, [], [], self._collector, error)
+                return False
             can_call = False
             if self._join_type == JoinType.Inner:
                 can_call = len(values) > 1 and len(values[0]) != 0 and len(values[1]) != 0
@@ -103,7 +107,7 @@ class JoinStream[K: Hashable, T1, T2, R](TypedJoinConsumedStream[K, T1, T2, R]):
             elif self._join_type == JoinType.Outer:
                 can_call = True
             if can_call:
-                return await self._f.call(key, values[0], values[1], self._collector)
+                return await self._f.call(key, values[0] if values else [], values[1] if len(values) > 1 else [], self._collector, None)
             return False
 
         await self._join_storage.join_value(key, index, value, _join_callback)

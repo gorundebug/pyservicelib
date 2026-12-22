@@ -8,6 +8,29 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "aerospike"
+version = "19.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/a2/504a02f008f696ee543d6fec8893a1bc19e39ed7a8f3d3c83596ec4a0116/aerospike-19.3.0.tar.gz", hash = "sha256:d9f25a50f4944799b31a320fcd3a56846d3e5a9090b514ca73efd5a1eebcaf07", size = 2452528, upload-time = "2026-09-25T07:55:17.639Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f3/6d/4c38f68661e762ff997a749e6a8ef626bf4a6ec9308555e4c586b4e92eb9/aerospike-19.3.0-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:f076bd29fa070cd6b8d3ef64512c1a57034bf1f79ba0eb9a13f2c8deab8460c8", size = 3387669, upload-time = "2026-09-25T07:54:49.161Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/8a/5d84fca40fb2aa74dd6e92ed295801168002eb9fb0593fcfb0939b2ea7e2/aerospike-19.3.0-cp312-cp312-macosx_14_0_x86_64.whl", hash = "sha256:310e18ebc3352ee2b65322f62ad9735d6667776b391ebb4049f19c832de43aaa", size = 3189924, upload-time = "2026-09-25T07:54:51.441Z" },
+    { url = "https://files.pythonhosted.org/packages/61/bf/ad32f889b2853b0f32402ae676b0b3d07957e2a645e4549b15d6f86c63c0/aerospike-19.3.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:6b47c5e3ad6d9beb8124250905765c6b6f77c05300f9193bb8cf123c4522b595", size = 6202390, upload-time = "2026-09-25T07:54:53.212Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/b2/e73803187d11692f631d14fb1688a5999f3a292cf87d7e6cad55b4ba34a1/aerospike-19.3.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:d307028fba2920acfe0d0a238dcf9e2d8f71fd6c15ac4633a7f9422687f47413", size = 6323202, upload-time = "2026-09-25T07:54:55.295Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/7d/f833f8afe390ec18c7d4c783d6e34814acbbdb268129ea53846fb8d816e1/aerospike-19.3.0-cp312-cp312-win_amd64.whl", hash = "sha256:c6318c845d5e64bf7febabba3d67f59c6ead7a5eee006ba72d4e6a7101df6e6b", size = 3426412, upload-time = "2026-09-25T07:54:57.029Z" },
+    { url = "https://files.pythonhosted.org/packages/38/02/fb50a493e3738b918939445d9dcd97450bc6b2aa0ebae66cb386722f4830/aerospike-19.3.0-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:926e52f9bf4a5629a116431787ebaf189daf10d62e91cd844c7fd2c837f3470b", size = 3387253, upload-time = "2026-09-25T07:54:58.509Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/5e/b4f3a3427054d737399a6df91211581a65e213f9b19690cd9e8b1dbaa110/aerospike-19.3.0-cp313-cp313-macosx_14_0_x86_64.whl", hash = "sha256:81e05860465404693b33b80b784b3c58695bf6ed55ea856e0b272167910502b2", size = 3189604, upload-time = "2026-09-25T07:55:00.236Z" },
+    { url = "https://files.pythonhosted.org/packages/35/cc/674e1d75b0f0c17db371a44a18ebfaf9f52dd55eee6c39198f85efb1a30d/aerospike-19.3.0-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:23da14f18f033b02c01e86b10a67e593ea9db1b0fdbd765897e06edbea4e52a3", size = 6213187, upload-time = "2026-09-25T07:55:01.817Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/ee/5f8edd76896b9051e72bf71e79b99ec3502fbaec7430d8c4169b0b8dc94b/aerospike-19.3.0-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:ec46b2f56ef281a17207979d9c8ace94fa8033e7b1b43899738e7635a568b51a", size = 6332302, upload-time = "2026-09-25T07:55:04.533Z" },
+    { url = "https://files.pythonhosted.org/packages/03/32/0d77313865190df97a440c5d3ec0aedbe247a278f39182a5db48304b3fd3/aerospike-19.3.0-cp313-cp313-win_amd64.whl", hash = "sha256:08bd56b15fcaf987a564c495b2a8a606ddf6446e96e3badc1cbd408c0f349b48", size = 3425987, upload-time = "2026-09-25T07:55:06.667Z" },
+    { url = "https://files.pythonhosted.org/packages/33/e8/d57e7e2d62fe60f72dba81fa218fca6f9ecb465b12964f5e4a28536d10c9/aerospike-19.3.0-cp314-cp314-macosx_14_0_arm64.whl", hash = "sha256:72f37678798a403a6c562d6e20987b83eb44116a4537e972b772b0f2e8995b58", size = 3387634, upload-time = "2026-09-25T07:55:08.555Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/53/d6d734552d012343e375b56afe73498791f0662c72dfb22f3a3137302099/aerospike-19.3.0-cp314-cp314-macosx_14_0_x86_64.whl", hash = "sha256:7ab78a199795ba7a7a182a6f7f5270efd956bc3c8e8479342e60b7ba595681bf", size = 3189429, upload-time = "2026-09-25T07:55:10.212Z" },
+    { url = "https://files.pythonhosted.org/packages/18/bb/64c12c6e5d558bc2688ddd662f2f537c388289083ae0ff9ed534fe63f34a/aerospike-19.3.0-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:42a298a87543d226e52749ee6ed2ae7ed3e4ad460c24aa62b1e3e6f33aea27f3", size = 6201739, upload-time = "2026-09-25T07:55:12.404Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/3b/25becd20ff24a920d042fd48d80e92a850cca8064308fb05e959d167e63a/aerospike-19.3.0-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:cf72b7b8a12e137c73f7b31dbb823d71c8eaaa63ab956e2493a2e3b14e4c3793", size = 6320475, upload-time = "2026-09-25T07:55:14.31Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/9e/56815e45f5e6a917ae0d3ef43376b051082478b6c4851f55430032f2fa32/aerospike-19.3.0-cp314-cp314-win_amd64.whl", hash = "sha256:0686b9ad952ecfb748e4bdbfda60bfe388353b719ce8ee33682069ad78301eda", size = 3544508, upload-time = "2026-09-25T07:55:16.029Z" },
+]
+
+[[package]]
 name = "aiobotocore"
 version = "3.10.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1177,6 +1200,7 @@ name = "pyservicelib-gorundebug"
 version = "0.2.202"
 source = { editable = "." }
 dependencies = [
+    { name = "aerospike" },
     { name = "aiobotocore" },
     { name = "aiofiles" },
     { name = "aiohttp" },
@@ -1197,6 +1221,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rabbitmq-amqp-python-client" },
     { name = "redis" },
+    { name = "rocksdict" },
     { name = "setuptools" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "temporalio" },
@@ -1206,6 +1231,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aerospike", specifier = "==19.3.0" },
     { name = "aiobotocore", specifier = "==3.10.0" },
     { name = "aiofiles", specifier = ">=24.1.0" },
     { name = "aiohttp", specifier = ">=3.10.10" },
@@ -1226,6 +1252,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rabbitmq-amqp-python-client", specifier = "==1.0.1" },
     { name = "redis", specifier = "==8.1.0" },
+    { name = "rocksdict", specifier = "==0.3.29" },
     { name = "setuptools", specifier = ">=75.1.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = "==2.0.58" },
     { name = "temporalio", specifier = "==1.31.0" },
@@ -1325,6 +1352,40 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/a8/99/604f0b666d4c616d891cf77ebb9db6bb21601344c051aebf1b72b9ff915f/redis-8.1.0.tar.gz", hash = "sha256:6e1a19beef9225c83efd689c7e6b7da2d5215b1f42cd13b7fc3714d0a09c7b25", size = 5254356, upload-time = "2026-07-30T08:51:00.269Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/66/9d/c5731f6e3608663d4d3656fd8d3aecee8b509c3082818f5a13eae925baea/redis-8.1.0-py3-none-any.whl", hash = "sha256:a4fe1aac3d3b3cc791d4b3d5931c5a956045dc951ee74d1c913ee3ac4d2ee9fb", size = 560618, upload-time = "2026-07-30T08:50:58.497Z" },
+]
+
+[[package]]
+name = "rocksdict"
+version = "0.3.29"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c5/c6/98f7fc46694deecc1b2b3f3d87cdaf19dcb1f049fd42b9f69c25f79ec22b/rocksdict-0.3.29-cp312-cp312-macosx_10_14_x86_64.whl", hash = "sha256:226d6deac44d50a4539181789bb551e7f961d7d1a2e56df5b2e049e5e863b1a0", size = 4032457, upload-time = "2025-12-01T02:22:36.533Z" },
+    { url = "https://files.pythonhosted.org/packages/43/28/0ce238fb4d91c969e91606e18b2165e7ee831d13fb7a6575990b0ac02c7c/rocksdict-0.3.29-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:d8c9a8f61d851f2f0c20452e321f3b999f85750119c91d41c09d6658d1caee97", size = 3678503, upload-time = "2025-12-01T02:22:37.664Z" },
+    { url = "https://files.pythonhosted.org/packages/ec/1e/f7e2b2e641a40c47a5a4180c5c80a240410156a669e310e5efec5200fcbb/rocksdict-0.3.29-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:3a987b63388dfb96de6ec10292611d696e3384c0e1361aa5b032e415008c2ff1", size = 4073331, upload-time = "2025-12-01T02:22:38.914Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/70/a56e673403a7db157e51af4debc2ed356947206f40331cae09a2992625ab/rocksdict-0.3.29-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:988dd3e2449d126b992057e03705efbb7ec92bf37918667000b80faac5e01482", size = 4216617, upload-time = "2025-12-01T02:22:40.419Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/2a/cbdc8894f6fbe9083ec2da32584248d2dc5b691d97a92d7cc6a6745fabdc/rocksdict-0.3.29-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:bec97acb9ac9797f26ecd75d25a3523c571907960c381c9dcab606979ac9c1c2", size = 4029010, upload-time = "2025-12-01T02:22:42.069Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/6c/18cf95bf489ecde55f722d7a8e92e7f38677813bfe67239e25271c071d48/rocksdict-0.3.29-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:36d336d9d796d08923badb2df778365676cd5a66b4762ffc2d0b952dfca8b276", size = 4206954, upload-time = "2025-12-01T02:22:43.361Z" },
+    { url = "https://files.pythonhosted.org/packages/74/d3/2e55fca42c1f3cd13233e7695dc941d6eae8fbb43d72952d993059c55655/rocksdict-0.3.29-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:a1ecc14495fbfddaaa87aacd48bf789184d9ac7d014e77a0b2ec2a15eac07ea5", size = 5069354, upload-time = "2025-12-01T02:22:44.716Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/42/c7eca5ca93b8cb2960b7ceb8a05f98771da55b1baf9eb7dced120470eabd/rocksdict-0.3.29-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:afa57cdd72a4b83ed17648c5d4965d9e2951d4acfebc6b5d228c951a500002be", size = 5312781, upload-time = "2025-12-01T02:22:45.969Z" },
+    { url = "https://files.pythonhosted.org/packages/37/83/9ba7eb587a7995c2581043d35fa3e63f4b1834b4e4f6da714b720b6425f4/rocksdict-0.3.29-cp312-cp312-win_amd64.whl", hash = "sha256:062c759fb15fe9e3699914790583eeac4031f4c89dc2f64aba503c3de6c21812", size = 3896188, upload-time = "2025-12-01T02:22:47.202Z" },
+    { url = "https://files.pythonhosted.org/packages/77/95/3658e1751381bb4e30df4733057f2feec883e3d74091feeb162548a70933/rocksdict-0.3.29-cp313-cp313-macosx_10_14_x86_64.whl", hash = "sha256:b881e786360e6caa12b29170cae2bbb4e7b95aff737b3f2c0426d4a66d322985", size = 4032054, upload-time = "2025-12-01T02:22:48.842Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/0e/5764e0cca78d7b347a6908ec070297c2bc35b04b989a833d1ad1a0fdf513/rocksdict-0.3.29-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:6195956c1ad600827ea1b782752031caba671073fa1b60d50991d07b596984ea", size = 3678609, upload-time = "2025-12-01T02:22:50.084Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/91/79b248fa1931324e4dcbce96a3208406272357372947e82d9ab15259e0f1/rocksdict-0.3.29-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:4effb7f611243cb821d9be0b8115a9f5ab61dc0321245c2bb0501703ae7f89c0", size = 4072852, upload-time = "2025-12-01T02:22:51.274Z" },
+    { url = "https://files.pythonhosted.org/packages/21/6b/f325aba1b5c5de58412fed4c67286577b782427fa3d0c0e3a80e79ddac9e/rocksdict-0.3.29-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:66866e1226cd49e20e37125320893059c3f43307999b06e323971f23e7dd5219", size = 4216771, upload-time = "2025-12-01T02:22:52.593Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/05/af78d04750c9ad563d7a7d754b8d08930b5c2542426fc2eb367ec12916fa/rocksdict-0.3.29-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:b286433f9ffbd7dbcc274f331f7e0ba5556f797fd9b3bcad46d2b42c4042066d", size = 4028614, upload-time = "2025-12-01T02:22:53.837Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/e8/c3c6ed31d5ce89357dba065f4345c525488bee259585a174c49b81cc7f4c/rocksdict-0.3.29-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:a9f1589664b138d92dfbd709714509c339dbacb096dc708b5cd1245f823ede58", size = 4206623, upload-time = "2025-12-01T02:22:55.133Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/c1/d9e4cbc526dc424048d87b1ca282eb8bf0a847e6d2647f5cfd6fe25b2561/rocksdict-0.3.29-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:d272421ed42a4dfbcaef61afb9799589a80e9329874ea76076470b03ec901c6a", size = 5069650, upload-time = "2025-12-01T02:22:56.399Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/d2/06eaae0d4693b08640a01c5a41a2f41aba263ec49dc37d8387c64e5f8464/rocksdict-0.3.29-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:1eb9af720898b7d2365e1577d46fc1f746d5a5bbe791d45462b33d30fd65d2a7", size = 5312282, upload-time = "2025-12-01T02:22:57.674Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/59/f898bedf1fe8c688e13e27f42206bb620ae2d45882ab4aa5f1c4da6e59c7/rocksdict-0.3.29-cp313-cp313-win_amd64.whl", hash = "sha256:9b0ebdeb51210d8cc50a8c4bf86e0fd69d300b5ed322e5d1dd7ace7a9176d342", size = 3895350, upload-time = "2025-12-01T02:22:58.992Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/47/cfc0753de1e69bbda33b071bcda88f764c09de43c6ecdb45beefeadd9e50/rocksdict-0.3.29-cp314-cp314-macosx_10_14_x86_64.whl", hash = "sha256:449e5edc731018abcf043213ab97ccbbca81ba1c4041454847532c464dd460d2", size = 4046562, upload-time = "2025-12-01T02:23:00.291Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/63/e577b3033fb5e822ca4b7924fcf1cafaf48aa27a1ebed5d18a07991e392f/rocksdict-0.3.29-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:fb12366bf75cb28c9126eec84524a9ba7d1a81934d6fec2b873ed6ed142361e6", size = 3691451, upload-time = "2025-12-01T02:23:01.591Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/20/eb64c36439db85329ef46ccb02bd85562e5d1a090cbc0ea013ae3edcd7e5/rocksdict-0.3.29-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:961012099f10c146da68241af8e098cd7e534b705e7b2f2f629c242449ec2366", size = 4086360, upload-time = "2025-12-01T02:23:03.188Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/9d/c891a3bd6e53eb1be6b36db6c4553ef72233e0b68b049eaffe4c0f0e8e1a/rocksdict-0.3.29-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:56e818b919531f38020cfcd055721361990eb22e5f4fbe64f08ec1708b4e9271", size = 4232136, upload-time = "2025-12-01T02:23:04.363Z" },
+    { url = "https://files.pythonhosted.org/packages/90/d6/43f46cc9039138a04095816aa8c22904e65f3565278116cf3ccdbf9acb51/rocksdict-0.3.29-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:8bd5e4e3863f61e6f6537f6419e20f5d76051e72553a49353fbdc8c81ead0399", size = 4039371, upload-time = "2025-12-01T02:23:05.662Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/d5/8e90cad5e1bc1e05a5125cbf9550fa73194c44599f7b1291a314b1191e5d/rocksdict-0.3.29-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:cb5f0a75a4d490822a4f09a76bc1fee24979c0ae04e0efb2a83aeb8f37457ef9", size = 4221400, upload-time = "2025-12-01T02:23:07.177Z" },
+    { url = "https://files.pythonhosted.org/packages/a1/47/d651488f8827aa5fc1e54575de5c416ce12b08dd2aee5efe1077aa85c6b2/rocksdict-0.3.29-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:372a96002f412121fda7853810baa396f06356c30b90973ed64784318379b41a", size = 5081294, upload-time = "2025-12-01T02:23:08.577Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/1e/0f4372b289ac549541b6546f4f2b0f65aee9640a346b7093c10cc4cdbfc9/rocksdict-0.3.29-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:092a0e6540de764bd196879bf2c93141e073e8f80f1b81a0b8ccb417d3e67cc8", size = 5326033, upload-time = "2025-12-01T02:23:09.862Z" },
+    { url = "https://files.pythonhosted.org/packages/10/09/8335ce02b9cf0f21a750ca4458bc2c052d7bd361057d2f6a0e869bdbeb43/rocksdict-0.3.29-cp314-cp314-win_amd64.whl", hash = "sha256:73ebb2ea670492c22a77b6042980953583cfcb2c62d2699f1afbbecdbe02cc6f", size = 3918558, upload-time = "2025-12-01T02:23:11.598Z" },
 ]
 
 [[package]]

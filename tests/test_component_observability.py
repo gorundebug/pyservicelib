@@ -55,7 +55,7 @@ async def test_existing_link_counter_and_span_use_receiving_grouping(semantics):
 
     target = SimpleNamespace(id=2, name="Calculate Price", config=config())
     consumer = SimpleNamespace(stream=target, consume=consume)
-    link = SimpleNamespace(call_semantics=semantics, pool_name="Workers", priority=7, var_async=False)
+    link = SimpleNamespace(call_semantics=semantics, pool_name="Workers", priority=7, order=None)
     runtime = SimpleNamespace(register_consume_statistics=lambda *args: None,
                               register_link_info=lambda *args: None,
                               get_task_pool=lambda name: Pool(), get_priority_task_pool=lambda name: Pool())

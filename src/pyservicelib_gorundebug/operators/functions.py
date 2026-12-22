@@ -23,11 +23,11 @@ class FlatMapFunction[T, R](Protocol):
 
 
 class JoinFunction[K: Hashable, T1, T2, R](Protocol):
-    async def join(self, stream: Stream, key: K, left_values: list[T1], right_values: list[T2], out: Collect[R]) -> bool: ...
+    async def join(self, stream: Stream, key: K, left_values: list[T1], right_values: list[T2], out: Collect[R], error: Exception | None) -> bool: ...
 
 
 class MultiJoinFunction[K: Hashable, T, R](Protocol):
-    async def multi_join(self, stream: Stream, key: K, values: list[list[Any]], out: Collect[R]) -> bool: ...
+    async def multi_join(self, stream: Stream, key: K, values: list[list[Any]], out: Collect[R], error: Exception | None) -> bool: ...
 
 
 class KeyByFunction[T, K: Hashable, V](Protocol):
@@ -96,19 +96,19 @@ class FlatMapHandler[T, R]:
 
 
 class JoinHandler[K: Hashable, T1, T2, R]:
-    def __init__(self, fn: Callable[[Stream, K, list[T1], list[T2], Collect[R]], Awaitable[bool]]):
+    def __init__(self, fn: Callable[[Stream, K, list[T1], list[T2], Collect[R], Exception | None], Awaitable[bool]]):
         self._fn = fn
 
-    async def join(self, stream: Stream, key: K, left_values: list[T1], right_values: list[T2], out: Collect[R]) -> bool:
-        return await self._fn(stream, key, left_values, right_values, out)
+    async def join(self, stream: Stream, key: K, left_values: list[T1], right_values: list[T2], out: Collect[R], error: Exception | None) -> bool:
+        return await self._fn(stream, key, left_values, right_values, out, error)
 
 
 class MultiJoinHandler[K: Hashable, T, R]:
-    def __init__(self, fn: Callable[[Stream, K, list[list[Any]], Collect[R]], Awaitable[bool]]):
+    def __init__(self, fn: Callable[[Stream, K, list[list[Any]], Collect[R], Exception | None], Awaitable[bool]]):
         self._fn = fn
 
-    async def multi_join(self, stream: Stream, key: K, values: list[list[Any]], out: Collect[R]) -> bool:
-        return await self._fn(stream, key, values, out)
+    async def multi_join(self, stream: Stream, key: K, values: list[list[Any]], out: Collect[R], error: Exception | None) -> bool:
+        return await self._fn(stream, key, values, out, error)
 
 
 class KeyByHandler[T, K: Hashable, V]:

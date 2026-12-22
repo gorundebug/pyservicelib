@@ -54,7 +54,7 @@ async def test_normal_and_error_outputs_to_same_target_use_independent_links():
             await args[-1]()
 
     links = {
-        (1, 2): SimpleNamespace(call_semantics=CallSemantics.FunctionCall, var_async=False),
+        (1, 2): SimpleNamespace(call_semantics=CallSemantics.FunctionCall, order=None),
         (-1, 2): SimpleNamespace(call_semantics=CallSemantics.TaskPool, pool_name="Recovery"),
     }
 

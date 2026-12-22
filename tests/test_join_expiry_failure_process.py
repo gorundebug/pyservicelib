@@ -26,7 +26,8 @@ async def main():
     request_cancelled.set(cancelled)
     calls = 0
 
-    async def callback(values):
+    async def callback(values, error):
+        assert error is None
         nonlocal calls
         calls += 1
         if calls == 1:

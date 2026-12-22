@@ -23,7 +23,6 @@ from pyservicelib_gorundebug.api.models.transformation_type import Transformatio
 from pyservicelib_gorundebug.runtime.serviceapp import ServiceAppLoader
 from pyservicelib_gorundebug.runtime.common import (
     CallerStatistics,
-    DirectCaller,
     TypedTransformConsumedStream,
 )
 from pyservicelib_gorundebug import transformation
@@ -33,25 +32,6 @@ from pyservicelib_gorundebug.operators.split import SplitLink, SplitStream
 
 from .mockservice import MockService, MockServiceConfig, MockServiceDependency
 
-
-def test_function_call_async_flag_only_changes_caller_metadata():
-    async def consume(_value: int) -> None:
-        pass
-
-    consumer = SimpleNamespace(
-        stream=SimpleNamespace(name="target", config=StreamConfig(
-            id=2, name="target", idSource=1, type=TransformationType.Map,
-            idService=1, xPos=0, yPos=0,
-        )),
-        consume=consume,
-    )
-    source = SimpleNamespace(name="source", consumer=consumer)
-
-    sync_caller = DirectCaller[int](cast(TypedStream[int], source), CallerStatistics(), async_=False)
-    async_caller = DirectCaller[int](cast(TypedStream[int], source), CallerStatistics(), async_=True)
-
-    assert sync_caller.is_async is False
-    assert async_caller.is_async is True
 
 class Value[T]:
     value: Optional[T]
@@ -169,16 +149,18 @@ def test_split_link_type_name_does_not_depend_on_orig_class():
     assert link.type_name == "int"
 
 
-def test_split_build_orders_async_links_once():
+def test_split_build_orders_explicit_links_once():
     split = object.__new__(SplitStream)
+    split._id = 1
+    split._environment = SimpleNamespace(config=SimpleNamespace(
+        get_link=lambda _source, target: SimpleNamespace(order={2: 2, 3: 1}[target]),
+    ))
     split._links = [
-        cast(SplitLink[Any], SimpleNamespace(consumer=object(), _caller=SimpleNamespace(is_async=False))),
-        cast(SplitLink[Any], SimpleNamespace(consumer=object(), _caller=SimpleNamespace(is_async=True))),
+        cast(SplitLink[Any], SimpleNamespace(consumer=SimpleNamespace(stream=SimpleNamespace(id=2)))),
+        cast(SplitLink[Any], SimpleNamespace(consumer=SimpleNamespace(stream=SimpleNamespace(id=3)))),
     ]
-
     split.build()
-
-    assert [caller.is_async for link in split._links if (caller := link._caller) is not None] == [True, False]
+    assert [link.consumer.stream.id for link in split._links] == [3, 2]
 
 
 def test_terminal_transform_has_no_consumers_before_wiring():

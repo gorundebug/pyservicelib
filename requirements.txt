@@ -33,3 +33,7 @@ asyncpg==0.32.0
 # Query S3: async botocore transport; native API model version is pinned too.
 aiobotocore==3.10.0
 botocore==1.43.117
+
+# Temporary Join value storage.
+rocksdict==0.3.29
+aerospike==19.3.0

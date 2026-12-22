@@ -81,15 +81,12 @@ class SplitStream[T](TypedSplitStream[T]):
         for i, link in enumerate(self._links):
             if link.consumer is None:
                 raise ValueError(f"SplitStream '{self.name}' does not have a consumer for the link with index {i}")
-        # Match Go's SplitStream.Build: asynchronous branches must be
-        # scheduled before direct branches, and this topology work belongs to
-        # startup rather than the per-message path. Python's sort is stable,
-        # so declaration order is retained within both groups.
-        self._links.sort(
-            key=lambda link: not (
-                link._caller is not None and link._caller.is_async
-            )
-        )
+        def dispatch_order(link: SplitLink[T]) -> tuple[bool, int]:
+            config = self.environment.config.get_link(self.id, link.consumer.stream.id)
+            order = config.order if config is not None else None
+            return (order is None, order or 0)
+
+        self._links.sort(key=dispatch_order)
 
     def add_stream(self) -> TypedConsumedStream[T]:
         index = len(self._links)
