@@ -18,21 +18,38 @@ from enum import Enum
 from typing_extensions import Self
 
 
-class ProcessPattern(int, Enum):
+class VisualStyle(str, Enum):
     """
-    Execution pattern for the Process operator — controls how the handler interacts with its output stream. - `Execute` (1): handler performs a side effect and may emit zero or more results synchronously - `Collect` (2): handler accumulates results and emits them in batch 
+    Optional Process icon hint. Has no effect on execution.
     """
 
     """
     allowed enum values
     """
-    Undefined = 0
-    Execute = 1
-    Collect = 2
+    Read = 'read'
+    Report = 'report'
+    Invoke = 'invoke'
+    Authorize = 'authorize'
+    Verify = 'verify'
+    Select = 'select'
+    Prepare = 'prepare'
+    Record = 'record'
+    Reserve = 'reserve'
+    Release = 'release'
+    Admit = 'admit'
+    Reconcile = 'reconcile'
+    Publish = 'publish'
+    Await = 'await'
+    Retry = 'retry'
+    Analyze = 'analyze'
+    Route = 'route'
+    Purge = 'purge'
+    Account = 'account'
+    Authenticate = 'authenticate'
 
     @classmethod
     def from_json(cls, json_str: str) -> Self:
-        """Create an instance of ProcessPattern from a JSON string"""
+        """Create an instance of VisualStyle from a JSON string"""
         return cls(json.loads(json_str))
 
 

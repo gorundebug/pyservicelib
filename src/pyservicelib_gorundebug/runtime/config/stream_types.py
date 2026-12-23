@@ -9,6 +9,7 @@ from typing import Optional
 
 from .join_storage_types import JoinStorageGroup
 from ...api.models.join_type import JoinType
+from ...api.models.visual_style import VisualStyle
 from .config import StreamConfig
 from .properties import Properties
 
@@ -167,6 +168,10 @@ class MultiJoinStreamConfig(_TypedStreamConfig):
 
 
 class ProcessStreamConfig(_TypedStreamConfig):
+    @property
+    def visual_style(self) -> Optional[VisualStyle]:
+        return self._cfg.visual_style
+
     @property
     def value_type(self) -> str:
         return self._require_str('value_type', 'value_type')

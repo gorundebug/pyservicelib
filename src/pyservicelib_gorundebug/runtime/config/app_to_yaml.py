@@ -388,8 +388,8 @@ def app_to_yaml(app: StreamApp) -> bytes:
                         s_node["joinStorage"] = s.join_storage.name
                     if s.join_storage_config is not None:
                         s_node["joinStorageConfig"] = s.join_storage_config.to_dict()
-                    if s.pattern is not None:
-                        s_node["pattern"] = s.pattern.name
+                    if s.visual_style is not None:
+                        s_node["visualStyle"] = s.visual_style.value
                     if s.function_name:
                         s_node["functionName"] = s.function_name
                     if s.function_package:

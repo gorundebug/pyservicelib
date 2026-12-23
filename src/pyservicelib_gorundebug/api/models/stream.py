@@ -23,8 +23,8 @@ from typing_extensions import Annotated
 from ..models.join_storage_settings import JoinStorageSettings
 from ..models.join_storage_type import JoinStorageType
 from ..models.join_type import JoinType
-from ..models.process_pattern import ProcessPattern
 from ..models.transformation_type import TransformationType
+from ..models.visual_style import VisualStyle
 from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
@@ -45,7 +45,7 @@ class Stream(BaseModel):
     join_type: Optional[JoinType] = Field(default=None, alias="joinType")
     join_storage: Optional[JoinStorageType] = Field(default=None, alias="joinStorage")
     join_storage_config: Optional[JoinStorageSettings] = Field(default=None, alias="joinStorageConfig")
-    pattern: Optional[ProcessPattern] = None
+    visual_style: Optional[VisualStyle] = Field(default=None, alias="visualStyle")
     x_pos: Union[StrictFloat, StrictInt] = Field(description="Horizontal position of the node in the visual designer canvas.", alias="xPos")
     y_pos: Union[StrictFloat, StrictInt] = Field(description="Vertical position of the node in the visual designer canvas.", alias="yPos")
     function_name: Optional[StrictStr] = Field(default=None, description="Name of the generated Go struct for this node's business logic implementation. The code generator produces a stub with this name that the developer implements. ", alias="functionName")
@@ -59,7 +59,7 @@ class Stream(BaseModel):
     duration: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Fixed delay duration in milliseconds for the Delay operator. Used when the delay is not computed per-element. ")
     pipeline: Optional[StrictStr] = Field(default=None, description="Stream pipeline name ")
     component: Optional[StrictStr] = Field(default=None, description="Optional visual component name for this concrete stream. Used only for observability; does not define a runtime wrapper or occurrence identity. ")
-    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "joinStorageConfig", "pattern", "xPos", "yPos", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
+    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -127,7 +127,7 @@ class Stream(BaseModel):
             "joinType": obj.get("joinType"),
             "joinStorage": obj.get("joinStorage"),
             "joinStorageConfig": JoinStorageSettings.from_dict(obj["joinStorageConfig"]) if obj.get("joinStorageConfig") is not None else None,
-            "pattern": obj.get("pattern"),
+            "visualStyle": obj.get("visualStyle"),
             "xPos": obj.get("xPos"),
             "yPos": obj.get("yPos"),
             "functionName": obj.get("functionName"),

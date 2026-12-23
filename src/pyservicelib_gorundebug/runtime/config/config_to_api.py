@@ -77,7 +77,7 @@ def stream_config_to_api(sc: StreamConfig) -> Stream:
         joinType=sc.join_type,
         joinStorage=sc.join_storage.get().storage_type if sc.join_storage else None,
         joinStorageConfig=join_storage_settings_to_api(sc),
-        pattern=sc.pattern,
+        visualStyle=sc.visual_style,
         xPos=sc.x_pos,
         yPos=sc.y_pos,
         functionName=sc.function_name,

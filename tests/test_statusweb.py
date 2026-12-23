@@ -7,8 +7,11 @@ from aiohttp.test_utils import make_mocked_request
 from pyservicelib_gorundebug.runtime.serviceapp import ServiceApp
 from pyservicelib_gorundebug.api.models.data_connector_type import DataConnectorType
 from pyservicelib_gorundebug.api.models.transformation_type import TransformationType
+from pyservicelib_gorundebug.api.models.visual_style import VisualStyle
 from pyservicelib_gorundebug.runtime.statusweb import (
     _MDI_API,
+    _MDI_FUNCTION,
+    _PROCESS_VISUAL_ICONS,
     _MDI_CALL_MADE,
     _make_node_image_uri,
     _make_node_image_selected_uri,
@@ -105,3 +108,13 @@ def test_http_and_grpc_endpoints_use_graph_designer_icons() -> None:
     assert 'rx=%2228%22' in _make_node_image_selected_uri(
         _MDI_API, "#0050FF", round=True
     )
+
+
+def test_process_visual_styles_match_designer_icons() -> None:
+    app = cast(ServiceApp, object())
+    stream = SimpleNamespace(type=TransformationType.Process, visual_style=None)
+    assert _stream_icon_path(app, stream) == _MDI_FUNCTION
+    assert len(_PROCESS_VISUAL_ICONS) == 20
+    for style in VisualStyle:
+        stream.visual_style = style
+        assert _stream_icon_path(app, stream) == _PROCESS_VISUAL_ICONS[style.value]
