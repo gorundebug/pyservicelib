@@ -1197,7 +1197,7 @@ wheels = [
 
 [[package]]
 name = "pyservicelib-gorundebug"
-version = "0.2.205"
+version = "0.2.206"
 source = { editable = "." }
 dependencies = [
     { name = "aerospike" },
