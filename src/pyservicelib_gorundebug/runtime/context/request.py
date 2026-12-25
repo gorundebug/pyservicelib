@@ -8,7 +8,7 @@ import os
 from contextvars import ContextVar
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Literal
+from typing import Any, Optional, Literal
 from collections.abc import Callable
 
 from .context import Context
@@ -103,6 +103,40 @@ def request_context_error() -> Optional[str]:
     if deadline <= now:
         return "deadline exceeded"
     return None
+
+
+async def wait_for_completion(completion: asyncio.Future[Any]) -> Optional[str]:
+    """Wait for ``completion`` or for the end of the current request context.
+
+    The counterpart of Go's ``select`` on a completion and ``ctx.Done()``.
+    Returns None when the work completed, which also wins a simultaneous
+    expiry, or the reason why the context ended. Never cancels ``completion``.
+    """
+    if completion.done():
+        return None
+    waiters: set[asyncio.Future[Any]] = {completion}
+    cancelled = request_cancelled.get()
+    if cancelled is not None:
+        waiters.add(asyncio.ensure_future(cancelled.wait()))
+    deadline = request_deadline.get()
+    timeout = None
+    if deadline is not None:
+        now = datetime.now(timezone.utc if deadline.tzinfo is not None else None)
+        timeout = max(0.0, (deadline - now).total_seconds())
+    try:
+        await asyncio.wait(
+            waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED,
+        )
+    finally:
+        for waiter in waiters:
+            if waiter is not completion:
+                waiter.cancel()
+    if completion.done():
+        return None
+    if cancelled is not None and cancelled.is_set():
+        return "request cancelled"
+    return "deadline exceeded"
+
 
 # Per-request stream ID, analogous to runtime.WithStreamId/StreamIdFromContext in Go.
 # Used to correlate async pipeline results back to the originating request.

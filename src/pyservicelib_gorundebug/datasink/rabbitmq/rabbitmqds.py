@@ -15,12 +15,7 @@ from ...runtime.common import (
     Stream,
 )
 from ...runtime.context import Context
-from ...runtime.context.request import (
-    request_context_error,
-    request_stream_id,
-    stream_id_from_context,
-    new_stream_id,
-)
+from ...runtime.context.request import request_context_error
 from ...runtime.datasink import OutputDataSink, DataSinkEndpoint
 from ...runtime.rabbitmq import (
     Session,
@@ -67,7 +62,6 @@ class SinkMessage[R]:
 
 
 class EndpointHandler[S, T, R](Protocol):
-    def get_stream_id(self, value: T) -> str: ...
     def begin_request(self, stream: Stream) -> S: ...
     async def consume_message(
         self, stream: Stream, state: S, value: T, message: SinkMessage[R]
@@ -200,19 +194,11 @@ class RabbitMQEndpointConsumer[S, T, R](Consumer[T], OutputEndpointConsumer):
         self.enabled = False
 
     async def consume(self, value: T):
-        token = request_stream_id.set(
-            stream_id_from_context()
-            or self.handler.get_stream_id(value)
-            or new_stream_id()
-        )
+        self.endpoint.requests += 1
         try:
-            self.endpoint.requests += 1
-            try:
-                await self._consume(value)
-            finally:
-                self.endpoint.requests -= 1
+            await self._consume(value)
         finally:
-            request_stream_id.reset(token)
+            self.endpoint.requests -= 1
 
     async def _consume(self, value: T):
         if not self.enabled or not self.endpoint.accepting:

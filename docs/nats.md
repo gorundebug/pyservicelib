@@ -79,7 +79,8 @@ complete the request. Done is idempotent and **never ACK**. Callbacks may be
 synchronous or async. Completion is synchronized with an active callback before
 finalization; observed Done wins over cancellation, not over a consume error.
 Callbacks have a finite operation-timeout budget. Late results cannot invoke a
-finalized request's callback. Duplicate active correlation IDs are rejected.
+finalized request's callback. Several active messages may carry one stream ID:
+each result returns to its own message, see endpoint-lifecycle.md.
 
 ConsumerMessage preserves bytes, subject, reply and the native client's header
 representation. **Python header values are scalar strings** (`dict[str, str]`):

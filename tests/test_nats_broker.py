@@ -95,7 +95,6 @@ class SourceHandler:
 
 class SinkHandler:
     def __init__(self,sync=False): self.sync,self.ended=sync,[]
-    def get_stream_id(self,value): return 'unused'
     def begin_request(self,stream): return 'state'
     async def consume_message(self,stream,state,value,msg):
         msg.data=value; msg.headers={'Correlation':'native'}

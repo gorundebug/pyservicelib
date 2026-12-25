@@ -8,9 +8,9 @@ from ...runtime.brokermetrics import SourceMetrics
 import asyncio
 import inspect
 from collections.abc import Callable
-from contextvars import ContextVar
 from typing import Protocol
 
+from .._pending_requests import PendingRequests
 from ...runtime.common import CollectFunc, Consumer, StreamContext, TypedInputStream
 from ...runtime.context import Context
 from ...runtime.context.request import (
@@ -35,7 +35,6 @@ from ...runtime.pulsar import (
     wait_context,
 )
 
-_request_identity = ContextVar("pulsar_request_identity", default=None)
 
 
 class ConsumerMessage:
@@ -185,7 +184,7 @@ class PulsarEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
             CollectFunc(stream.error_stream.consume),
         )
         self.has_result = stream.get_result_stream() is not None
-        self.pending = {}
+        self.pending: PendingRequests[ResultContext] = PendingRequests()
         self.active_owners = set()
         self.cleanup_context = None
         self.workers = set()
@@ -287,14 +286,13 @@ class PulsarEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
         self.active_owners.add(owner)
         native.owner = owner
         sid = carrier.get("x-stream-id") or new_stream_id()
-        identity = new_stream_id()
-        _request_identity.set(identity)
         msg = native
         state = None
         begun = False
         result = None
         error = None
         started = None
+        pending_token = None
         with request_context_scope(owner):
             with_stream_id(sid)
             try:
@@ -308,7 +306,7 @@ class PulsarEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
                 started = self.ep.on_request_start()
                 result = ResultContext(state, owner)
                 if self.has_result:
-                    self.pending[identity] = result
+                    pending_token = self.pending.bind(sid, result)
                     self.ep.on_pending_add(sid)
                 await self.handler.consume_message(self.sc, state, msg, result)
                 if owner.is_expired:
@@ -336,7 +334,8 @@ class PulsarEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
                             error = result.error
                         result.active = False
                         result.callbacks.clear()
-                        if self.pending.pop(identity, None) is not None:
+                        if pending_token is not None:
+                            self.pending.remove(sid, result, pending_token)
                             self.ep.on_pending_remove(sid)
                 try:
                     if begun:
@@ -358,7 +357,7 @@ class PulsarEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
 
     async def consume_result(self, value: R):
         sid = stream_id_from_context()
-        result = self.pending.get(_request_identity.get())
+        result = self.pending.find(self.ep)
         if result is None:
             self.ep.on_late_result(sid or "")
             return

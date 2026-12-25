@@ -183,9 +183,6 @@ class SinkHandler:
         self.sync = sync
         self.ended = []
 
-    def get_stream_id(self, value):
-        return "publication"
-
     def begin_request(self, stream):
         return "state"
 
@@ -224,6 +221,7 @@ async def test_native_async_and_explicit_accept(broker):
     try:
         await f.sources[1].start(Context())
         await f.sinks[1].start(Context())
+        with_stream_id("publication")
         await p.consume(b"hello")
         try:
             await until(lambda: f.results and h.ended)

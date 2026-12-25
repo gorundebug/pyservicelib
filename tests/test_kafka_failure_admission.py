@@ -8,7 +8,7 @@ import pytest
 from tests.test_kafka_source_lifecycle import consumer
 from pyservicelib_gorundebug.datasource.kafka import aiokafkads as kafka
 from pyservicelib_gorundebug.runtime.context.request import request_cancelled
-from pyservicelib_gorundebug.runtime.store.rotatingmap import RotatingMap
+from pyservicelib_gorundebug.datasource._pending_requests import PendingRequests
 
 
 def record(partition=0, offset=7):
@@ -26,7 +26,7 @@ def request_consumer(has_result=False):
         on_request_end=Mock(), on_pending_add=Mock(), on_pending_remove=Mock(),
         on_begin_request_failed=Mock(), config=SimpleNamespace(topic='events'))
     c._has_result = has_result
-    c._pending = RotatingMap(30) if has_result else None
+    c._pending = PendingRequests()
     c._kafka_consumer.pause = Mock()
     c._kafka_consumer.resume = Mock()
     c._kafka_consumer.assignment = lambda: c._assigned_partitions
@@ -112,7 +112,7 @@ async def test_failure_parks_only_failed_partition_and_discards_successors(failu
     assert p not in c._marked_offsets
     assert not c._message_errors
     assert c._active_count == 0
-    if c._pending:
+    if c._has_result:
         assert c._endpoint.on_pending_add.call_count == c._endpoint.on_pending_remove.call_count
 
 

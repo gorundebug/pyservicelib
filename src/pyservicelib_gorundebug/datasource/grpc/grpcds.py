@@ -44,7 +44,7 @@ from ...runtime.common import (
 from ...runtime.context import Context
 from ...runtime.context.request import (
     new_stream_id, request_stream_id, stream_id_from_context,
-    request_deadline, request_cancelled,
+    request_deadline, request_cancelled, wait_for_completion,
 )
 from ...runtime.datasource import DataSourceEndpointConsumer, InputDataSource, DataSourceEndpoint
 from ...runtime.store.rotatingmap import RotatingMap
@@ -609,21 +609,28 @@ class _GrpcTypedEndpointConsumer[HandlerState, ReqT, ResR, T, R, E](DataSourceEn
                         else result._done
                     )
                     try:
-                        await asyncio.shield(completion)
+                        context_error = await wait_for_completion(completion)
                     except asyncio.CancelledError:
                         if not completion.done() or completion.cancelled():
                             raise
+                        context_error = None
+                    if context_error is not None:
+                        # The handler may have narrowed the call's own context.
+                        raise asyncio.CancelledError(context_error)
                     if span is not NOOP_SPAN:
                         span.add_event(
                             "result_received"
                             if isinstance(sender, _UnarySender) and eof_after_first
                             else "done_received"
                         )
-            except asyncio.CancelledError:
+            except asyncio.CancelledError as ended:
                 cancelled = request_cancelled.get()
                 if cancelled is not None:
                     cancelled.set()
-                error = RuntimeError("gRPC request context cancelled")
+                error = RuntimeError(
+                    f"gRPC request context ended: {ended.args[0]}" if ended.args
+                    else "gRPC request context cancelled"
+                )
                 if span is not NOOP_SPAN:
                     span_error(span, error)
                     span.add_event("context_cancelled", string_attr("error", str(error)))

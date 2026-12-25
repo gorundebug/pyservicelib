@@ -36,14 +36,13 @@ from ...runtime.context.request import (
     request_context_scope, request_cancelled, request_deadline,
 )
 from ...runtime.datasource import DataSourceEndpointConsumer, InputDataSource, DataSourceEndpoint
-from ...runtime.store.rotatingmap import RotatingMap
+from .._pending_requests import PendingRequests
 from ...runtime.environment.tracing import (
     Tracer, Tracing, Span, NOOP_SPAN, start_endpoint_span, span_error, string_attr,
     data_source_endpoint_tracing_enabled, sampling_enabled, sampling_scope,
     sampling_requested_by_carrier,
 )
 
-_PENDING_ROTATION_INTERVAL = 30.0  # seconds
 
 
 class _CreateTopicsResponse(Protocol):
@@ -356,7 +355,7 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
     _handler: EndpointHandler[HandlerState, T, R, E]
     _sc: StreamContext[T, R, E]
     _has_result: bool
-    _pending: Optional[RotatingMap[str, ResultContext[HandlerState, T, R, E]]]
+    _pending: PendingRequests[ResultContext[HandlerState, T, R, E]]
     _kafka_consumer: Optional[AIOKafkaConsumer]
     _runner_task: Optional[asyncio.Task]
     _auto_commit_task: Optional[asyncio.Task]
@@ -379,7 +378,7 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
         super().__init__(endpoint=endpoint, input_stream=stream)
         self._handler = handler
         self._has_result = stream.get_result_stream() is not None
-        self._pending = None
+        self._pending = PendingRequests()
         self._kafka_consumer = None
         self._runner_task = None
         self._auto_commit_task = None
@@ -549,10 +548,6 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
         if not cast(Any, cfg_ep).enabled:
             return
 
-        if self._has_result:
-            self._pending = RotatingMap[str, Any](_PENDING_ROTATION_INTERVAL)
-            await self._pending.start(ctx)
-
         cfg_ds = self.endpoint.environment.config.get_data_connector_by_id(cfg_ep.id_data_connector)
 
         brokers = getattr(cfg_ds, 'brokers', None) or ''
@@ -655,9 +650,6 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
             # Retain that exact outcome: calling stop again could silently no-op.
             await asyncio.shield(self._transport_close_task)
             self._kafka_consumer = None
-        if self._pending is not None:
-            await self._pending.stop(ctx)
-            self._pending = None
 
     async def _consume_loop(self) -> None:
         assert self._kafka_consumer is not None
@@ -830,6 +822,7 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
             self._concurrency_changed.notify_all()
 
     async def _endpoint_request(self, record: ConsumerRecord) -> None:
+        with_stream_id(_received_stream_id(record) or new_stream_id())
         tracing = self._tracing
         if tracing is None:
             await self._endpoint_request_inner(record)
@@ -860,8 +853,7 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
 
     async def _endpoint_request_inner(self, record: ConsumerRecord) -> None:
         assert self._kafka_consumer is not None
-        sid = new_stream_id()
-        with_stream_id(sid)
+        sid = stream_id_from_context() or with_stream_id(new_stream_id())
 
         ep = cast(DataSourceEndpoint, self._endpoint)
         span = NOOP_SPAN
@@ -936,11 +928,11 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
                     result_ctx = result
                 else:
                     result_ctx = _NOOP_RESULT_CONTEXT
-                if result is not None and self._pending is not None:
-                    self._pending.set(sid, result)
-                    ep.on_pending_add(sid)
-
+                pending_token = None
                 try:
+                    if result is not None:
+                        pending_token = self._pending.bind(sid, result)
+                        ep.on_pending_add(sid)
                     await self._handler.consume_message(self._sc, handler_state, msg, result_ctx)
                     if span is not NOOP_SPAN:
                         span.add_event("consume_message")
@@ -964,8 +956,8 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
                     if span is not NOOP_SPAN:
                         span_error(span, end_err)
                 finally:
-                    if result is not None and self._pending is not None:
-                        self._pending.pop(sid)
+                    if result is not None and pending_token is not None:
+                        self._pending.remove(sid, result, pending_token)
                         ep.on_pending_remove(sid)
                     try:
                         await self._handler.end_request(self._sc, end_err, handler_state)
@@ -983,15 +975,15 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
                 span.end()
 
     async def _consume_result(self, value: R) -> None:
-        if not self._has_result or self._pending is None:
+        if not self._has_result:
             return
         ep = cast(DataSourceEndpoint, self._endpoint)
         sid = stream_id_from_context()
         if sid is None:
             ep.on_missing_stream_id()
             return
-        result, found = self._pending.get(sid)
-        if not found or result is None:
+        result = self._pending.find(ep)
+        if result is None:
             ep.on_late_result(sid)
             return
 
@@ -1018,6 +1010,18 @@ class _AIOKafkaTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCo
                 result._span.add_event("duplicate_message_id", string_attr("message_id", message_id))
         if result._span is not None and result._span is not NOOP_SPAN:
             result._span.add_event("result_consumed", string_attr("message_id", message_id))
+
+
+def _received_stream_id(record: ConsumerRecord) -> str:
+    received = ""
+    for key, value in (getattr(record, "headers", None) or []):
+        if value is None or key.lower() != "x-stream-id":
+            continue
+        try:
+            received = value.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+    return received
 
 
 async def _wait_kafka_completion(future: asyncio.Future) -> Any:

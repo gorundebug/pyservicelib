@@ -18,12 +18,7 @@ from ...runtime.common import (
     TypedSinkStream,
     TypedSinkStreamWithResult,
 )
-from ...runtime.context.request import (
-    new_stream_id,
-    request_context_error,
-    request_stream_id,
-    stream_id_from_context,
-)
+from ...runtime.context.request import request_context_error
 from ...runtime.datasink import DataSinkEndpoint, OutputDataSink
 from ...runtime.redisstreams import (
     BYTE_LIMIT,
@@ -83,7 +78,6 @@ class SinkMessage[R]:
 
 
 class EndpointHandler[S, T, R](Protocol):
-    def get_stream_id(self, value: T) -> str: ...
     def begin_request(self, stream: Stream) -> S: ...
     async def consume_message(
         self, stream: Stream, state: S, value: T, message: SinkMessage[R]
@@ -226,22 +220,14 @@ class RedisStreamsEndpointConsumer[S, T, R](Consumer[T], OutputEndpointConsumer)
     async def consume(self, value: T):
         if self.endpoint.requests >= self.endpoint.session.limit:
             raise AdmissionRejected("RedisStreams handler admission exhausted")
-        token = request_stream_id.set(
-            stream_id_from_context()
-            or self.handler.get_stream_id(value)
-            or new_stream_id()
-        )
+        task = asyncio.current_task()
+        self.endpoint.request_tasks.add(task)
+        self.endpoint.requests += 1
         try:
-            task = asyncio.current_task()
-            self.endpoint.request_tasks.add(task)
-            self.endpoint.requests += 1
-            try:
-                await self._consume(value)
-            finally:
-                self.endpoint.requests -= 1
-                self.endpoint.request_tasks.discard(task)
+            await self._consume(value)
         finally:
-            request_stream_id.reset(token)
+            self.endpoint.requests -= 1
+            self.endpoint.request_tasks.discard(task)
 
     async def _consume(self, value: T):
         if not self.enabled or not self.endpoint.accepting:

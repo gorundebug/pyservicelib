@@ -1,0 +1,12 @@
+ARG DEPENDENCY_DOCKER_REGISTRY=docker.io
+FROM ${DEPENDENCY_DOCKER_REGISTRY}/library/python:3.14-bookworm AS test
+
+ARG PIP_INDEX_URL=https://pypi.org/simple
+ARG PIP_TRUSTED_HOST=
+ENV PIP_ROOT_USER_ACTION=ignore PYTHONPATH=/workspace/src
+WORKDIR /workspace
+COPY requirements.txt ./
+RUN PIP_INDEX_URL="$PIP_INDEX_URL" PIP_TRUSTED_HOST="$PIP_TRUSTED_HOST" \
+    pip install --no-cache-dir -r requirements.txt pytest pytest-asyncio pytest-benchmark
+COPY . .
+ENTRYPOINT ["python", "-m", "pytest", "-p", "no:cacheprovider"]

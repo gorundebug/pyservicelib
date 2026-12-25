@@ -583,7 +583,9 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
             self.register_http_handler(health_path, _health_http_handler)
 
         if self._aiohttp_app is not None:
-            self._aiohttp_runner = web.AppRunner(self._aiohttp_app)
+            self._aiohttp_runner = web.AppRunner(
+                self._aiohttp_app, handler_cancellation=True,
+            )
             await self._aiohttp_runner.setup()
             site = web.TCPSite(
                 self._aiohttp_runner, service_config.http_host, service_config.http_port

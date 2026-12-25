@@ -19,10 +19,6 @@ from pyservicelib_gorundebug.runtime.context.request import (
 
 
 class _Handler:
-    def get_stream_id(self, value: object) -> str:
-        del value
-        return "kafka-message-key"
-
     def begin_request(self, stream: object) -> None:
         del stream
 

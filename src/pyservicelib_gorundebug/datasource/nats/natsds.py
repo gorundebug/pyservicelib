@@ -9,6 +9,7 @@ from typing import Protocol, Callable, Any, Iterable, cast
 from nats.aio.msg import Msg
 from nats.errors import TimeoutError as NatsTimeoutError, SlowConsumerError
 
+from .._pending_requests import PendingRequests
 from ...runtime.common import Consumer, StreamContext, CollectFunc, TypedInputStream
 from ...runtime.context import Context
 from ...runtime.context.request import request_context_scope, new_stream_id, with_stream_id, stream_id_from_context
@@ -245,7 +246,7 @@ class NatsEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
         self.sc = StreamContext(stream, stream.get_result_stream(), CollectFunc(stream.consume),
                                 CollectFunc(stream.error_stream.consume))
         self.has_result = stream.get_result_stream() is not None
-        self.pending: dict[str, ResultContext] = {}
+        self.pending: PendingRequests[ResultContext] = PendingRequests()
         self.active_owners: set[Context] = set()
         self.admission_closed = False
         self.cleanup_context = None
@@ -380,16 +381,13 @@ class NatsEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
         owner = self.owner.child()
         self.active_owners.add(owner)
         sid = carrier.get("x-stream-id") or new_stream_id()
-        if sid in self.pending:
-            self.active_owners.discard(owner)
-            await self.report(ValueError("Duplicate active NATS stream ID; delivery not admitted"))
-            return
         msg = JetStreamMessage(native, self.connection) if self.connection.js else ConsumerMessage(native)
         state = None
         begun = False
         result = None
         error = None
         started = None
+        pending_token = None
         with request_context_scope(owner):
             with_stream_id(sid)
             try:
@@ -403,7 +401,7 @@ class NatsEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
                 started = self.ep.on_request_start()
                 result = ResultContext(state, owner)
                 if self.has_result:
-                    self.pending[sid] = result
+                    pending_token = self.pending.bind(sid, result)
                     self.ep.on_pending_add(sid)
                 await wait_context(self.handler.consume_message(self.sc, state, msg, result), owner)
                 if self.has_result:
@@ -420,7 +418,8 @@ class NatsEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
                             error = result.error
                         result.active = False
                         result.callbacks.clear()
-                        if self.pending.pop(sid, None) is not None:
+                        if pending_token is not None:
+                            self.pending.remove(sid, result, pending_token)
                             self.ep.on_pending_remove(sid)
                 try:
                     if begun:
@@ -441,7 +440,7 @@ class NatsEndpointConsumer[S, T, R, E](DataSourceEndpointConsumer[T, R, E]):
 
     async def consume_result(self, value: R):
         sid = stream_id_from_context()
-        result = self.pending.get(sid or "")
+        result = self.pending.find(self.ep)
         if result is None:
             self.ep.on_late_result(sid or "")
             return

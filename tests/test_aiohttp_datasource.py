@@ -160,7 +160,8 @@ async def test_result_endpoint_returns_response_set_by_handler():
     consumer._path = "/result"
 
     request = make_mocked_request("POST", "/result")
-    response = await consumer._serve_http(request)
+    consumer._tracing = None
+    response = await consumer.serve_http(request)
 
     assert response.status == 201
     assert response.text == "created"

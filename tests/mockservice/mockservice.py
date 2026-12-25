@@ -377,9 +377,6 @@ class EndpointSink:
     def __init__(self, mock_service: "MockService"):
         self._mock_service = mock_service
 
-    def get_stream_id(self, ctx: Context, value: RequestData) -> str:
-        return ""
-
     async def begin_request(
         self, ctx: Context, stream: TypedSinkStream[RequestData, Exception],
     ) -> tuple[Context, None]:
@@ -404,9 +401,6 @@ class EndpointSink4:
     def __init__(self, mock_service: "MockService"):
         self._mock_service = mock_service
 
-    def get_stream_id(self, ctx: Context, value: RequestData) -> str:
-        return ""
-
     async def begin_request(
         self, ctx: Context, stream: TypedSinkStream[RequestData, Exception],
     ) -> tuple[Context, None]:
@@ -430,9 +424,6 @@ class EndpointSink4:
 class EndpointSinkSync:
     def __init__(self, mock_service: "MockService"):
         self._mock_service = mock_service
-
-    def get_stream_id(self, ctx: Context, value: RequestData) -> str:
-        return ""
 
     async def begin_request(
         self, ctx: Context, stream: TypedSinkStream[RequestData, Exception],

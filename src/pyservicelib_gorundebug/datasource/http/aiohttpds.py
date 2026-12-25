@@ -18,7 +18,9 @@ from ...runtime.common import (
     Consumer, StreamContext, CollectFunc,
 )
 from ...runtime.context import Context
-from ...runtime.context.request import new_stream_id, with_stream_id, stream_id_from_context
+from ...runtime.context.request import (
+    new_stream_id, request_cancelled, stream_id_from_context, wait_for_completion, with_stream_id,
+)
 from ...runtime.datasource import DataSourceEndpointConsumer, InputDataSource, DataSourceEndpoint
 from ...runtime.store.rotatingmap import RotatingMap
 from ...runtime.environment.tracing import (
@@ -55,7 +57,7 @@ class AIOHttpDataSource(InputDataSource):
                 raise ValueError(f"Host required for http data source '{dc.name}'")
             if getattr(dc, 'port', None) is None:
                 raise ValueError(f"Port required for http data source '{dc.name}'")
-            runner = web.AppRunner(self._app)
+            runner = web.AppRunner(self._app, handler_cancellation=True)
             await runner.setup()
             self._runner = runner
             site = web.TCPSite(runner=runner, host=dc.host, port=dc.port)
@@ -315,8 +317,33 @@ class _NetHTTPTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCon
             await self._pending.stop(ctx)
 
     async def serve_http(self, request: web.Request) -> web.Response:
+        """Serve one request in its own context.
+
+        Like Go's net/http, a client disconnect cancels the request context but
+        does not interrupt the handler, so EndRequest always runs. The context
+        is cancelled once the request has finished.
+        """
+        events = [asyncio.Event()]
+        request_cancelled.set(events[0])
+        work = asyncio.create_task(self._serve_traced(request, events))
+        try:
+            while True:
+                try:
+                    return await asyncio.shield(work)
+                except asyncio.CancelledError:
+                    if work.done():
+                        return work.result()
+                    for event in events:
+                        event.set()
+        finally:
+            for event in events:
+                event.set()
+
+    async def _serve_traced(
+        self, request: web.Request, events: list[asyncio.Event],
+    ) -> web.Response:
         if self._tracing is None:
-            return await self._serve_http(request)
+            return await self._serve_http(request, events)
         trace_requested = bool(request.headers.get('x-trace')) or (
             data_source_endpoint_tracing_enabled(
                 self._endpoint.environment, self._endpoint.id,
@@ -324,15 +351,17 @@ class _NetHTTPTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCon
         )
         has_remote_parent = bool(request.headers.get('traceparent'))
         if not trace_requested and not has_remote_parent:
-            return await self._serve_http(request)
+            return await self._serve_http(request, events)
         carrier = {key.lower(): value for key, value in request.headers.items()}
         with self._tracing.extract(carrier) as remote_sampled:
             with sampling_scope(
                 trace_requested or remote_sampled
             ):
-                return await self._serve_http(request)
+                return await self._serve_http(request, events)
 
-    async def _serve_http(self, request: web.Request) -> web.Response:
+    async def _serve_http(
+        self, request: web.Request, events: list[asyncio.Event],
+    ) -> web.Response:
         data = HandlerData(request)
         sid = request.headers.get('x-stream-id') or new_stream_id()
         with_stream_id(sid)
@@ -376,6 +405,13 @@ class _NetHTTPTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCon
                             else web.Response(status=500, text=str(err))
                         )
                     return await data.get_response()
+                # The handler may install its own cancellation event; it still
+                # ends together with the request, as a derived Go context does.
+                own_event = request_cancelled.get()
+                if own_event is not None and own_event is not events[0]:
+                    events.append(own_event)
+                    if events[0].is_set():
+                        own_event.set()
                 if span is not None and span is not NOOP_SPAN:
                     span.add_event("begin_request")
 
@@ -427,19 +463,15 @@ class _NetHTTPTypedEndpointConsumer[HandlerState, T, R, E](DataSourceEndpointCon
                 if result is None:
                     raise RuntimeError("HTTP result context was not initialized")
 
-                try:
-                    await asyncio.shield(result._done)
+                context_error = await wait_for_completion(result._done)
+                if context_error is None:
                     if span is not None and span is not NOOP_SPAN:
                         span.add_event("done_received")
-                except asyncio.CancelledError:
-                    if result._done.done() and not result._done.cancelled():
-                        if span is not None and span is not NOOP_SPAN:
-                            span.add_event("done_received")
-                    else:
-                        end_err = RuntimeError("HTTP request context cancelled")
-                        if span is not None and span is not NOOP_SPAN:
-                            span_error(span, end_err)
-                            span.add_event("context_cancelled")
+                else:
+                    end_err = RuntimeError(f"HTTP request context ended: {context_error}")
+                    if span is not None and span is not NOOP_SPAN:
+                        span_error(span, end_err)
+                        span.add_event("context_cancelled")
                 if self._pending is not None:
                     self._pending.pop(sid)
                     ep.on_pending_remove(sid)

@@ -18,9 +18,6 @@ class Handler:
         self.mode = mode
         self.ended = []
 
-    def get_stream_id(self, value):
-        return 'message-key'
-
     def begin_request(self, stream):
         return None
 

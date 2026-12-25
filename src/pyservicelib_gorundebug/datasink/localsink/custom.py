@@ -25,16 +25,12 @@ class EndpointHandler[HandlerState, T, E](Protocol):
     Handler for custom (local) sink messages.
 
     Pipeline lifecycle per value:
-        GetStreamID → BeginRequest → ConsumeMessage → EndRequest
+        BeginRequest → ConsumeMessage → EndRequest
 
-    GetStreamID returns a logical identifier for the incoming value.
     BeginRequest initialises per-message handler state.
     ConsumeMessage processes value T; push results back via result_stream.Out().
     EndRequest finalises the request.
     """
-
-    def get_stream_id(self, ctx: Context, value: T) -> str:
-        ...
 
     async def begin_request(
         self, ctx: Context, stream: TypedSinkStream[T, E],

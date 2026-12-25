@@ -13,7 +13,7 @@ from nats.js.api import PubAck
 
 from ...runtime.common import Consumer, OutputEndpointConsumer, TypedSinkStream, TypedSinkStreamWithResult, Stream
 from ...runtime.context import Context
-from ...runtime.context.request import request_context_error, request_stream_id, stream_id_from_context, new_stream_id
+from ...runtime.context.request import request_context_error
 from ...runtime.datasink import OutputDataSink, DataSinkEndpoint
 from ...runtime.nats import (
     Connection, AdmissionRejected, TransportStopped, QUEUE_LIMIT, MAX_MESSAGE_BYTES, BYTE_LIMIT,
@@ -86,7 +86,6 @@ class SinkMessage[R]:
 
 
 class EndpointHandler[S, T, R](Protocol):
-    def get_stream_id(self, value: T) -> str: ...
     def begin_request(self, stream: Stream) -> S: ...
     async def consume_message(self, stream: Stream, state: S, value: T, message: SinkMessage[R]) -> None: ...
     async def end_request(self, stream: Stream, error: Exception | None, state: S) -> None: ...
@@ -299,13 +298,6 @@ class NatsEndpointConsumer[S, T, R](Consumer[T], OutputEndpointConsumer):
         self.enabled = False
 
     async def consume(self, value: T):
-        token = request_stream_id.set(stream_id_from_context() or self.handler.get_stream_id(value) or new_stream_id())
-        try:
-            await self._consume(value)
-        finally:
-            request_stream_id.reset(token)
-
-    async def _consume(self, value: T):
         if not self.enabled:
             raise AdmissionRejected("NATS sink endpoint is disabled or stopped")
         ep = self.endpoint

@@ -198,9 +198,6 @@ class SinkHandler:
     def __init__(self, sync=False):
         self.sync, self.ended = sync, []
 
-    def get_stream_id(self, value):
-        return "publication"
-
     def begin_request(self, stream):
         return "state"
 

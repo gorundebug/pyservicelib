@@ -10,7 +10,7 @@ from pyservicelib_gorundebug.runtime.context import Context
 from pyservicelib_gorundebug.runtime.context.request import (
     request_cancelled, request_deadline, request_context_scope,
 )
-from pyservicelib_gorundebug.runtime.store.rotatingmap import RotatingMap
+from pyservicelib_gorundebug.datasource._pending_requests import PendingRequests
 
 
 def consumer():
@@ -35,7 +35,7 @@ def consumer():
     instance._paused_partitions = set()
     instance._partition_prefetch = 1
     instance._marked_offsets = {}
-    instance._pending = None
+    instance._pending = PendingRequests()
     instance._runner_task = None
     instance._auto_commit_task = None
     instance._has_result = False
@@ -282,7 +282,7 @@ async def test_actual_start_dispatch_binds_owner_instead_of_ambient_context(monk
 async def test_result_wait_finishes_and_removes_pending_on_owner_cancellation():
     instance = consumer()
     instance._has_result = True
-    instance._pending = RotatingMap(30)
+    instance._pending = PendingRequests()
     instance._tracing = None
     instance._tracer = None
     entered = asyncio.Event()

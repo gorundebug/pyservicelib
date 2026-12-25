@@ -276,9 +276,6 @@ async def test_graph_correlation_done_is_not_ack(broker, ack):
             ended.append(error)
 
     class Output:
-        def get_stream_id(self, value):
-            return "event"
-
         def begin_request(self, stream):
             return None
 
@@ -294,6 +291,7 @@ async def test_graph_correlation_done_is_not_ack(broker, ack):
     broker.sessions.extend([source.connection, sink.endpoint.session])
     await source.start(Context())
     await sink.endpoint.datasink.start(Context())
+    with_stream_id("event")
     await sink.consume(b"value")
     await until(lambda: ended and b.values)
     assert ended == [None] and b.values[0].outcome == "Accepted"
@@ -327,9 +325,6 @@ async def test_sink_callback_capacity_retirement_and_drain(broker):
     release = asyncio.Event()
 
     class Handler:
-        def get_stream_id(self, value):
-            return "id"
-
         def begin_request(self, stream):
             return None
 
@@ -441,9 +436,6 @@ async def test_stop_deadline_with_callback_and_repeated_native_close(broker):
     release = asyncio.Event()
 
     class Handler:
-        def get_stream_id(self, value):
-            return "id"
-
         def begin_request(self, stream):
             return None
 

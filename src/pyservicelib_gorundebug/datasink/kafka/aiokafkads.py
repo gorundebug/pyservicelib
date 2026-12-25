@@ -24,7 +24,7 @@ from ...runtime.common import (
     SinkEndpoint, OutputEndpointConsumer,
 )
 from ...runtime.context import Context
-from ...runtime.context.request import request_context_scope
+from ...runtime.context.request import request_context_scope, stream_id_from_context
 from ...datasource.kafka.aiokafkads import _wait_kafka_completion
 from ...runtime.datasink import OutputDataSink, DataSinkEndpoint
 from ...runtime.environment.tracing import (
@@ -118,12 +118,13 @@ class EndpointHandler[HandlerState, T, R](Protocol):
     User-supplied handler for Kafka sink messages.
 
     Lifecycle:
-        get_stream_id → begin_request → consume_message → end_request
+        begin_request → consume_message → end_request
+
+    The published message carries the stream ID of the current request in
+    x-stream-id.
 
     Equivalent to Go's datasink/kafka EndpointHandler.
     """
-
-    def get_stream_id(self, value: T) -> str: ...
 
     def begin_request(
         self,
@@ -293,7 +294,7 @@ class _AIOKafkaEndpointConsumer[HandlerState, T, R](Consumer[T], OutputEndpointC
         if not getattr(self, "_enabled", True):
             return
         stream = self._stream
-        sid = self._handler.get_stream_id(value)
+        sid = stream_id_from_context() or ""
 
         ep = self._endpoint
         span = NOOP_SPAN
@@ -338,16 +339,17 @@ class _AIOKafkaEndpointConsumer[HandlerState, T, R](Consumer[T], OutputEndpointC
                     on_delivery: Callable,
                 ) -> None:
                     tracing = self._tracing
-                    headers: Optional[list[tuple[str, bytes]]] = None
+                    carrier: dict[str, str] = {}
                     if tracing is not None:
-                        carrier: dict[str, str] = {}
                         tracing.inject(carrier)
                         if sampling_enabled():
                             carrier["x-trace"] = "1"
-                        headers = [
-                            (name, item.encode("utf-8"))
-                            for name, item in carrier.items()
-                        ]
+                    if sid:
+                        carrier["x-stream-id"] = sid
+                    headers: Optional[list[tuple[str, bytes]]] = [
+                        (name, item.encode("utf-8"))
+                        for name, item in carrier.items()
+                    ] or None
                     async def _send_message() -> None:
                         try:
                             partitions = await ds.partitions_for(ep.topic)

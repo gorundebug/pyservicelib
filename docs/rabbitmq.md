@@ -26,7 +26,7 @@ Handles expire at request completion or connection generation replacement.
 BeginRequest failure skips ConsumeMessage and EndRequest; ConsumeMessage errors
 reach EndRequest. Transport errors never manufacture a value of E.
 
-Sink handlers implement get_stream_id, begin_request, consume_message, and
+Sink handlers implement begin_request, consume_message, and
 end_request. Set `SinkMessage.message` to an official SDK Message with a bytes
 body and `inferred=True`. `send(callback)` provides bounded asynchronous worker
 admission. The callback receives Delivery and maps it to R. `await send_sync()`
