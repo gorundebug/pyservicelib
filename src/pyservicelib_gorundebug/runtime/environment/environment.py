@@ -12,6 +12,7 @@ from typing import Optional, Protocol, runtime_checkable
 
 from ..config import ServiceAppConfig, ServiceConfig
 from ..context import Context
+from ..substream_calls import GraphStream, SubStreamCalls, SubStreamEntry
 from .log import Logger, LogsEngine, err_field, str_field, int_field
 from .metrics import Metrics, MetricsEngine, MetricsScope, Int64Gauge
 from .tracing import Tracing, TracingEngine
@@ -90,6 +91,24 @@ class ServiceEnvironment(ABC):
         See docs/config-listener-contract.md.
         """
         self._register_config_listener(listener)
+
+    def register_substream_call(self, entry: SubStreamEntry) -> None:
+        """Declare that the function built by this maker calls a SubStream.
+
+        Use the environment that the maker received: it knows the calling
+        stream. Pass the value returned by the service accessor, next to the
+        place that puts it into the Dependencies of the function. The graph is
+        validated when it is complete; a mistake stops the startup.
+        """
+        self._register_substream_call(None, entry)
+
+    def _register_substream_call(self, caller: GraphStream | None, entry: SubStreamEntry) -> None:
+        """SDK-only registration; the maker environment supplies the stream."""
+        self._graph_substream_calls().register(caller, entry)
+
+    def _graph_substream_calls(self) -> SubStreamCalls:
+        calls: SubStreamCalls = self.__dict__.setdefault("_substream_calls", SubStreamCalls())
+        return calls
 
     def _register_config_listener(self, listener: ConfigListener, identity: ConfigListenerIdentity | None = None) -> None:
         """SDK-only registration; maker scope supplies the node identity."""
@@ -197,11 +216,19 @@ class ServiceDependency(ABC):
 
 
 class _MakerEnvironment(ServiceEnvironment):
-    def __init__(self, owner: ServiceEnvironment, identity: ConfigListenerIdentity):
-        self._owner, self._identity = owner, identity
+    def __init__(self, owner: ServiceEnvironment, identity: ConfigListenerIdentity, caller: GraphStream | None):
+        self._owner, self._identity, self._caller = owner, identity, caller
+        # A Workflow maker has no service object: it takes the generated
+        # SubStream accessors from its environment.
+        for name in dir(type(owner)):
+            if name.startswith("get_") and name.endswith("_substream"):
+                setattr(self, name, getattr(owner, name))
 
     def register_config_listener(self, listener: ConfigListener) -> None:
         self._owner._register_config_listener(listener, self._identity)
+
+    def register_substream_call(self, entry: SubStreamEntry) -> None:
+        self._owner._register_substream_call(self._caller, entry)
 
     @property
     def service_name(self): return self._owner.service_name
@@ -215,5 +242,14 @@ class _MakerEnvironment(ServiceEnvironment):
     def service_dependency(self): return self._owner.service_dependency
 
 
-def config_listener_environment(owner: ServiceEnvironment, kind: str, config, generation: int) -> ServiceEnvironment:
-    return _MakerEnvironment(owner, ConfigListenerIdentity(kind, config.id, config.name, generation))
+def config_listener_environment(owner: ServiceEnvironment, kind: str, config, generation: int, *, stream=None) -> ServiceEnvironment:
+    """Bind a maker to its node.
+
+    Listeners belong to the stream or endpoint in config. SubStream calls belong
+    to the stream the maker serves: the maker of an endpoint function passes it
+    separately because several streams can share an endpoint.
+    """
+    if stream is None and kind == "stream":
+        stream = config
+    caller = None if stream is None else GraphStream(stream.id, stream.name)
+    return _MakerEnvironment(owner, ConfigListenerIdentity(kind, config.id, config.name, generation), caller)

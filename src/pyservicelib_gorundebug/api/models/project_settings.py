@@ -19,6 +19,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from ..models.deployment_settings import DeploymentSettings
 from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
@@ -27,10 +28,11 @@ class ProjectSettings(BaseModel):
     """
     Global metadata for the topology project.
     """ # noqa: E501
+    deployment: Optional[DeploymentSettings] = None
     name: StrictStr = Field(description="Human-readable project name. Used in generated file headers.")
     module_version: Optional[StrictStr] = Field(default=None, description="Semantic version tag used when publishing modules to Git (e.g. `v0.2.2`). Defaults to `v0.2.2`.", alias="moduleVersion")
     repo_path: Optional[StrictStr] = Field(default=None, description="Git repository path for the project itself (e.g. `github.com/example/myproject`). When set, `make init` and `make git-push` will also push the project root to this remote.", alias="repoPath")
-    __properties: ClassVar[List[str]] = ["name", "moduleVersion", "repoPath"]
+    __properties: ClassVar[List[str]] = ["deployment", "name", "moduleVersion", "repoPath"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -71,6 +73,9 @@ class ProjectSettings(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of deployment
+        if self.deployment:
+            _dict['deployment'] = self.deployment.to_dict()
         return _dict
 
     @classmethod
@@ -83,6 +88,7 @@ class ProjectSettings(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
+            "deployment": DeploymentSettings.from_dict(obj["deployment"]) if obj.get("deployment") is not None else None,
             "name": obj.get("name"),
             "moduleVersion": obj.get("moduleVersion"),
             "repoPath": obj.get("repoPath")

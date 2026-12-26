@@ -57,6 +57,10 @@ def app_to_yaml(app: StreamApp) -> bytes:
     for s in app.streams:
         stream_key[s.id] = to_camel_case_first_lower(s.name)
 
+    def call_keys(ids: list[int] | None) -> list[str]:
+        # A graph of one service leaves out entries of the others.
+        return [stream_key[entry] for entry in ids or [] if entry in stream_key]
+
     ep_key: dict[int, str] = {}
     dc_endpoints: dict[int, list] = {}
     for ep in app.endpoints:
@@ -230,6 +234,8 @@ def app_to_yaml(app: StreamApp) -> bytes:
                         ep_obj["httpMethodType"] = str(ep.http_method_type.value)
                     if ep.path:
                         ep_obj["path"] = ep.path
+                    if calls := call_keys(ep.id_calls):
+                        ep_obj["calls"] = calls
                     if dc.type.value in (7, 8):
                         for field in ("subject", "queue_group", "stream_name", "durable_name", "create_stream", "create_consumer"):
                             value = getattr(ep, field)
@@ -372,6 +378,8 @@ def app_to_yaml(app: StreamApp) -> bytes:
                         s_node["source"] = stream_key.get(s.id_source, str(s.id_source))
                     if s.id_sources:
                         s_node["sources"] = [stream_key.get(src, str(src)) for src in s.id_sources]
+                    if calls := call_keys(s.id_calls):
+                        s_node["calls"] = calls
                     if s.id_endpoint is not None:
                         s_node["endpoint"] = ep_key.get(s.id_endpoint, str(s.id_endpoint))
                     if s.value_type:

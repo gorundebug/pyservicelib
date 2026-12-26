@@ -14,7 +14,7 @@ from typing import cast, Iterable
 
 from ..api.models.call_semantics import CallSemantics
 from .environment import ServiceEnvironment, ServiceDependency
-from .config import StreamConfig, Config, LinkId, ServiceAppConfig, ServiceConfig
+from .config import StreamConfig, SubStreamConfig, Config, LinkId, ServiceAppConfig, ServiceConfig
 from .serde import Serializer, StreamSerializer, TypedStreamSerde, StreamKeyValueSerde
 from .serde import TypedStreamKeyValueSerde, StreamSerde, Serde
 from .store import Storage
@@ -66,6 +66,22 @@ class SubStream[T, R](Protocol):
     async def consume(self, value: T, collector: SubStreamCollector[R]) -> None:
         ...
 
+
+class SubStreamHandle[T, R](SubStream[T, R], Protocol):
+    """A callable SubStream that knows its configuration.
+
+    The accessors of a generated service return it before the graph is built.
+    Business functions need only SubStream.
+    """
+
+    @property
+    def config(self) -> SubStreamConfig:
+        ...
+
+
+def finish_substream_calls(environment: "ServiceExecutionRuntime") -> None:
+    """Validate the registered SubStream calls against the complete graph."""
+    environment._finish_substream_calls()
 
 
 
@@ -1270,6 +1286,10 @@ class ServiceExecutionRuntime(ABC):
 
     @abstractmethod
     def register_consume_statistics(self, link_id: LinkId, statistics: ConsumeStatistics) -> None:
+        pass
+
+    @abstractmethod
+    def _finish_substream_calls(self) -> None:
         pass
 
     @abstractmethod

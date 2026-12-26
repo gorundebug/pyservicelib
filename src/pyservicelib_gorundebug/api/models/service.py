@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from ..models.call_semantics import CallSemantics
+from ..models.deployment_settings import DeploymentSettings
 from ..models.environment import Environment
 from ..models.kubernetes_workload_type import KubernetesWorkloadType
 from ..models.log_level import LogLevel
@@ -33,6 +34,7 @@ class Service(BaseModel):
     """
     A single microservice in the topology. Each stream node belongs to exactly one service. The service defines the runtime configuration (ports, timeouts, logging) and the Go module path used for code generation. 
     """ # noqa: E501
+    deployment: Optional[DeploymentSettings] = None
     id: StrictInt = Field(description="Unique identifier for the service within the topology.", json_schema_extra={"examples": [1]})
     name: StrictStr = Field(description="Human-readable service name. Used as the root directory name for generated code.", json_schema_extra={"examples": ["ProcessingService"]})
     programming_language: ProgrammingLanguage = Field(alias="programmingLanguage")
@@ -54,7 +56,7 @@ class Service(BaseModel):
     shutdown_timeout: Annotated[int, Field(strict=True, ge=0)] = Field(description="Maximum time in milliseconds to wait for graceful shutdown before forcing termination.", alias="shutdownTimeout")
     log_level: Optional[LogLevel] = Field(default=None, alias="logLevel")
     environment: Environment
-    __properties: ClassVar[List[str]] = ["id", "name", "programmingLanguage", "modulePath", "golangVersion", "defaultCallSemantics", "httpHost", "httpPort", "statusHandler", "metricsHandler", "startupHandler", "readinessHandler", "livenessHandler", "kubernetesWorkloadType", "grpcHost", "grpcPort", "defaultGrpcTimeout", "color", "shutdownTimeout", "logLevel", "environment"]
+    __properties: ClassVar[List[str]] = ["deployment", "id", "name", "programmingLanguage", "modulePath", "golangVersion", "defaultCallSemantics", "httpHost", "httpPort", "statusHandler", "metricsHandler", "startupHandler", "readinessHandler", "livenessHandler", "kubernetesWorkloadType", "grpcHost", "grpcPort", "defaultGrpcTimeout", "color", "shutdownTimeout", "logLevel", "environment"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -95,6 +97,9 @@ class Service(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of deployment
+        if self.deployment:
+            _dict['deployment'] = self.deployment.to_dict()
         return _dict
 
     @classmethod
@@ -107,6 +112,7 @@ class Service(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
+            "deployment": DeploymentSettings.from_dict(obj["deployment"]) if obj.get("deployment") is not None else None,
             "id": obj.get("id"),
             "name": obj.get("name"),
             "programmingLanguage": obj.get("programmingLanguage"),

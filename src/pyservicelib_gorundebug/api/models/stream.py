@@ -39,7 +39,7 @@ class Stream(BaseModel):
     id_sources: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of multiple upstream stream nodes. Used by Merge (same type, N sources) and MultiJoin (keyed streams, N sources). Mutually exclusive with `idSource` for these operator types. ", alias="idSources")
     type: TransformationType
     value_type: Optional[Annotated[str, Field(min_length=1, strict=True)]] = Field(default=None, description="Name of the output message type for this node (e.g. `OrderEvent`). Must match a type defined in `StreamApp.types` or an imported Go type. ", alias="valueType")
-    key_type: Optional[Annotated[str, Field(min_length=1, strict=True)]] = Field(default=None, description="Name of the key type for keyed stream nodes (KeyBy, Join, MultiJoin). Must be a comparable Go type. ", alias="keyType")
+    key_type: Optional[Annotated[str, Field(min_length=1, strict=True)]] = Field(default=None, description="Name of the key type produced by a KeyBy node. Must be a comparable type. Join and MultiJoin take their key from their keyed input and do not accept this field. ", alias="keyType")
     id_service: Annotated[int, Field(strict=True, ge=1)] = Field(description="ID of the service this node belongs to.", alias="idService")
     id_endpoint: Optional[StrictInt] = Field(default=None, description="ID of the associated endpoint. Required for Input, Sink and Query nodes; determines which data connector entry/exit point this node uses. ", alias="idEndpoint")
     join_type: Optional[JoinType] = Field(default=None, alias="joinType")
@@ -48,6 +48,7 @@ class Stream(BaseModel):
     visual_style: Optional[VisualStyle] = Field(default=None, alias="visualStyle")
     x_pos: Union[StrictFloat, StrictInt] = Field(description="Horizontal position of the node in the visual designer canvas.", alias="xPos")
     y_pos: Union[StrictFloat, StrictInt] = Field(description="Vertical position of the node in the visual designer canvas.", alias="yPos")
+    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` entries that the business function of this node may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to the same service. ", alias="idCalls")
     function_name: Optional[StrictStr] = Field(default=None, description="Name of the generated Go struct for this node's business logic implementation. The code generator produces a stub with this name that the developer implements. ", alias="functionName")
     function_package: Optional[StrictStr] = Field(default=None, description="Subdirectory under the functions package where the generated stub is placed (e.g. `handlers`, `transforms`). Omit for the default functions package root. ", alias="functionPackage")
     public_function: Optional[StrictBool] = Field(default=None, description="When true, this node's stub is placed in the shared `pkg/functions` tree (or in a separate module if `functionModule` is set) and can be imported by other services. When false, it goes into the service's `internal/functions` tree. ", alias="publicFunction")
@@ -56,10 +57,10 @@ class Stream(BaseModel):
     function_module: Optional[StrictStr] = Field(default=None, description="Name of a module defined in `StreamApp.modules`. When set (and `publicFunction: true`), the generated stub is placed in that module's package tree instead of the service module. Used to share business logic across multiple services. ", alias="functionModule")
     ttl: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Join state time-to-live in milliseconds. After this duration without a matching key from the other stream, the accumulated state is discarded. Applies to Join and MultiJoin. ")
     renew_ttl: Optional[StrictBool] = Field(default=None, description="When true, the TTL is reset each time a new element arrives for a key, keeping the state alive as long as data keeps flowing. Applies to Join and MultiJoin. ", alias="renewTTL")
-    duration: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Fixed delay duration in milliseconds for the Delay operator. Used when the delay is not computed per-element. ")
+    duration: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Delay duration in milliseconds. Required on a Delay operator and accepted on no other type; the Delay function may compute a per-element duration in addition to it. ")
     pipeline: Optional[StrictStr] = Field(default=None, description="Stream pipeline name ")
     component: Optional[StrictStr] = Field(default=None, description="Optional visual component name for this concrete stream. Used only for observability; does not define a runtime wrapper or occurrence identity. ")
-    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
+    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "idCalls", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -130,6 +131,7 @@ class Stream(BaseModel):
             "visualStyle": obj.get("visualStyle"),
             "xPos": obj.get("xPos"),
             "yPos": obj.get("yPos"),
+            "idCalls": obj.get("idCalls"),
             "functionName": obj.get("functionName"),
             "functionPackage": obj.get("functionPackage"),
             "publicFunction": obj.get("publicFunction"),

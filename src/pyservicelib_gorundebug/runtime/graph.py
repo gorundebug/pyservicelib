@@ -132,6 +132,8 @@ def runtime_to_stream_app(app: "ServiceApp") -> StreamApp:
             endpoints.append(endpoint_config_to_api(endpoint))
             endpoint_ids.add(endpoint.id)
 
+    app._graph_substream_calls().add_to_graph(streams, endpoints)
+
     default_cs = CallSemantics.Inherited
     svc_cfg = app.service_config
     if svc_cfg is not None and svc_cfg.default_call_semantics is not None:

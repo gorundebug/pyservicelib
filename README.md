@@ -199,6 +199,22 @@ invocation. Concurrent and nested calls have independent collectors; callbacks
 within one call are serialized. Preserve runtime request context when dispatching
 work rather than creating a detached, empty context.
 
+In the maker, declare the call next to the place that passes the handle to the
+function. Use the environment that the maker received; it already knows the
+calling stream, also for the maker of an endpoint function:
+
+```python
+async def make_find_offers(ctx, cfg, env):
+    entry = service.get_lookup_substream()
+    env.register_substream_call(entry)
+    return await FindOffers.make(ctx, cfg, env, FindOffersDependencies(lookup=entry))
+```
+
+The service does not start when a call is registered on the service environment,
+twice, for a SubStream outside the graph, or as part of a cycle. Registration
+after the graph was built raises an error. The status graph shows the registered
+calls. An unregistered call still works; it is only missing from these checks.
+
 The entry's `valueType` is its argument type. Its existing `source` names the
 reachable result producer and determines the result type. There is one body
 consumer; use ordinary Split for explicit branching. No extra result/error

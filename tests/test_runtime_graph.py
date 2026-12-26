@@ -6,6 +6,7 @@ from pyservicelib_gorundebug.api.models.transformation_type import Transformatio
 from pyservicelib_gorundebug.api.models.project_settings import ProjectSettings
 from pyservicelib_gorundebug.runtime.config.config import StreamConfig
 from pyservicelib_gorundebug.runtime.graph import runtime_to_stream_app
+from pyservicelib_gorundebug.runtime.substream_calls import SubStreamCalls
 
 
 def test_runtime_graph_reconstructs_virtual_error_output() -> None:
@@ -51,6 +52,7 @@ def test_runtime_graph_reconstructs_virtual_error_output() -> None:
         _dataSources={},
         _dataSinks={},
         _runtime_links=[],
+        _graph_substream_calls=SubStreamCalls,
     )
 
     graph = runtime_to_stream_app(cast(ServiceApp, app))

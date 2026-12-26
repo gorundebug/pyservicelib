@@ -20,7 +20,7 @@ from typing_extensions import Self
 
 class JoinType(int, Enum):
     """
-    Join semantics for Join and MultiJoin operators — controls which combinations of matching keys produce output.
+    Join semantics for the Join operator — controls which combinations of matching keys produce output. Required on a Join; MultiJoin does not accept it.
     """
 
     """

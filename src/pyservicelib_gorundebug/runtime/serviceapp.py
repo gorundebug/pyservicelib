@@ -461,6 +461,9 @@ class ServiceApp(ServiceExecutionEnvironment, ServiceExecutionRuntime):
     ) -> None:
         self._consume_statistics[link_id] = statistics
 
+    def _finish_substream_calls(self) -> None:
+        self._graph_substream_calls().finish(self.config.streams, self._streams)
+
     def register_link_info(self, link_info: RuntimeLinkInfo) -> None:
         self._runtime_links.append(link_info)
 

@@ -3,6 +3,7 @@
 #
 #   Licensed under the MIT License. See the [LICENSE](https://opensource.org/licenses/MIT) file for details.
 
+from ..substream_calls import SubStreamEntry as SubStreamEntry
 from .environment import (
     AdmissionLifecycle as AdmissionLifecycle,
     ConfigListener as ConfigListener,
