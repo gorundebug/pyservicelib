@@ -16,6 +16,10 @@ from ..api.models.transformation_type import TransformationType
 from .config import StreamConfig
 
 
+# Entries that business code may call.
+_ENTRIES = (TransformationType.SubStream, TransformationType.Transaction)
+
+
 class SubStreamConfiguration(Protocol):
     @property
     def id(self) -> int: ...
@@ -24,7 +28,7 @@ class SubStreamConfiguration(Protocol):
 
 
 class SubStreamEntry(Protocol):
-    """A callable SubStream returned by an accessor of the generated service."""
+    """A callable SubStream or Transaction returned by an accessor of the generated service."""
 
     @property
     def config(self) -> SubStreamConfiguration: ...
@@ -75,9 +79,9 @@ class SubStreamCalls:
                     f'stream "{caller.name}" that calls SubStream "{entry.name}" is not in the graph'
                 )
             config = streams.get(entry.id)
-            if config is None or config.type != TransformationType.SubStream:
+            if config is None or config.type not in _ENTRIES:
                 failures.append(
-                    f'stream "{caller.name}" calls "{entry.name}", which is not a SubStream of this graph'
+                    f'stream "{caller.name}" calls "{entry.name}", which is not a SubStream or a Transaction of this graph'
                 )
         if not failures:
             cycle = self._cycle(streams)
@@ -99,7 +103,8 @@ class SubStreamCalls:
         def called(entry: GraphStream) -> list[GraphStream]:
             # The body of an entry ends at another entry or an Input: the link
             # that returns the result to the entry is not a call.
-            result: list[GraphStream] = []
+            # The endpoint function of a Transaction runs as part of its call.
+            result = list(by_caller.get(entry.id, ()))
             visited: set[int] = set()
             pending = list(consumers.get(entry.id, ()))
             while pending:
@@ -107,7 +112,7 @@ class SubStreamCalls:
                 if current in visited:
                     continue
                 visited.add(current)
-                if streams[current].type in (TransformationType.SubStream, TransformationType.Input):
+                if streams[current].type in (*_ENTRIES, TransformationType.Input):
                     continue
                 result.extend(by_caller.get(current, ()))
                 pending.extend(consumers.get(current, ()))

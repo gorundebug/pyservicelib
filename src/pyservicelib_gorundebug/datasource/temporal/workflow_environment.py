@@ -547,6 +547,10 @@ class TemporalWorkflowEnvironment(ServiceExecutionEnvironment, ServiceExecutionR
         if self._failure is not None:
             raise self._failure
 
+    @property
+    def is_durable_workflow(self) -> bool:
+        return True
+
     def substream_now(self) -> datetime:
         return workflow.now()
 

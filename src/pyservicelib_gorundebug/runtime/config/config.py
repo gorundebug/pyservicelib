@@ -10,7 +10,7 @@ from .properties_model import ConfigurationProperties
 from typing import Any, Union, Self, cast, Optional, ClassVar, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .stream_types import SubStreamConfig
+    from .stream_types import StatementStreamConfig, SubStreamConfig, TransactionStreamConfig
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
 from itertools import count
@@ -61,6 +61,8 @@ transformation_name_map = {
     TransformationType.Error: "error",
     TransformationType.Case: "case",
     TransformationType.When: "when",
+    TransformationType.Transaction: "transaction",
+    TransformationType.Statement: "statement",
 }
 
 class ConfigSettings:
@@ -97,6 +99,7 @@ class StreamConfig(Stream, ConfigurationProperties):
     def is_type_transformation(self) -> bool:
         return (self.type == TransformationType.Input or
                 self.type == TransformationType.SubStream or
+                self.type == TransformationType.Transaction or
                 self.type == TransformationType.Map or
                 self.type == TransformationType.Convert or
                 self.type == TransformationType.Join or
@@ -502,9 +505,11 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
                 connector = self.runtime_config.data_connectors_by_id.get(endpoint.id_data_connector)
                 if connector is None or connector.type not in (DataConnectorType.PostgreSQLSQLAlchemy, DataConnectorType.S3AWS):
                     raise ValueError(f"Query endpoint {endpoint.name!r} requires a supported storage connector")
-                operations = ('Rows', 'Execute') if connector.type == DataConnectorType.PostgreSQLSQLAlchemy else ('GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject')
+                operations = ('Rows', 'Execute', 'Transaction') if connector.type == DataConnectorType.PostgreSQLSQLAlchemy else ('GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject')
                 if endpoint.query_operation not in operations:
                     raise ValueError(f"Query endpoint {endpoint.name!r} operation is not supported by its connector")
+                if endpoint.query_operation != 'Transaction' and (endpoint.isolation_level is not None or endpoint.read_only):
+                    raise ValueError(f"Query endpoint {endpoint.name!r} sets transaction options for operation {endpoint.query_operation!r}")
 
         for module in self.modules or []:
             if module.name in self.runtime_config.modules:
@@ -560,7 +565,8 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
         if stream_id < 0:
             owner = self.runtime_config.streams_by_id.get(-stream_id)
             if owner is not None and owner.type in (
-                TransformationType.Input, TransformationType.Process, TransformationType.Sink, TransformationType.Query
+                TransformationType.Input, TransformationType.Process, TransformationType.Sink, TransformationType.Query,
+                TransformationType.Statement,
             ):
                 return owner
         return self.runtime_config.streams_by_id[stream_id]
@@ -654,6 +660,16 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
         from .stream_types import QueryStreamConfig
         cfg = self.get_stream_config_by_name(name)
         return QueryStreamConfig(cfg) if cfg is not None else None
+
+    def get_transaction_stream_config(self, name: str) -> "Optional[TransactionStreamConfig]":
+        from .stream_types import TransactionStreamConfig
+        cfg = self.get_stream_config_by_name(name)
+        return TransactionStreamConfig(cfg) if cfg is not None else None
+
+    def get_statement_stream_config(self, name: str) -> "Optional[StatementStreamConfig]":
+        from .stream_types import StatementStreamConfig
+        cfg = self.get_stream_config_by_name(name)
+        return StatementStreamConfig(cfg) if cfg is not None else None
 
     def get_cycle_link_stream_config(self, name: str):
         from .stream_types import CycleLinkStreamConfig

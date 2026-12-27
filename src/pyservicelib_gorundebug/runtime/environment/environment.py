@@ -93,7 +93,7 @@ class ServiceEnvironment(ABC):
         self._register_config_listener(listener)
 
     def register_substream_call(self, entry: SubStreamEntry) -> None:
-        """Declare that the function built by this maker calls a SubStream.
+        """Declare that the function built by this maker calls a SubStream or a Transaction.
 
         Use the environment that the maker received: it knows the calling
         stream. Pass the value returned by the service accessor, next to the

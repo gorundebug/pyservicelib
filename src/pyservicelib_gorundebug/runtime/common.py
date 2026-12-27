@@ -1035,8 +1035,8 @@ class TypedQueryStream[T, R, E](TypedTransformConsumedStream[T, R]):
 
     @property
     @abstractmethod
-    def endpoint_id(self) -> int:
-        pass
+    def endpoint_id(self) -> int | None:
+        """None for a Statement, which has no endpoint."""
 
     @property
     @abstractmethod
@@ -1110,6 +1110,11 @@ class ServiceExecutionEnvironment(ServiceEnvironment):
     @abstractmethod
     def config(self) -> ServiceAppConfig:
         pass
+
+    @property
+    def is_durable_workflow(self) -> bool:
+        """True in a graph that a durable Workflow replays: it must not touch a store."""
+        return False
 
     def substream_now(self) -> datetime:
         return datetime.now(timezone.utc)

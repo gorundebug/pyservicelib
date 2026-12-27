@@ -20,6 +20,8 @@ from .stream_types import (
     DelayStreamConfig,
     SinkStreamConfig,
     QueryStreamConfig,
+    TransactionStreamConfig,
+    StatementStreamConfig,
     CycleLinkStreamConfig,
     CaseStreamConfig,
     WhenStreamConfig,

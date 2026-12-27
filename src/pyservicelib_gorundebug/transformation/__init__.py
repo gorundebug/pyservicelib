@@ -20,6 +20,9 @@ from ..operators.multijoin import MultiJoinStream as MultiJoin, MultiJoinLink, M
 from ..operators.process import ProcessStream as Process
 from ..operators.delay import DelayStream as Delay
 from ..operators.query import QueryStream as Query
+from ..operators.statement import StatementStream as Statement
+from ..operators.transaction import TransactionStream as Transaction
+from ..runtime.transaction import TransactionCollector, TransactionCollectorFunc, TransactionDecision
 from ..operators.sink import SinkStream as Sink, SinkStreamWithResult as SinkWithResult
 from ..operators.case import CaseStream as Case, WhenStream as When
 from ..operators.split import SplitStream as Split
@@ -40,7 +43,9 @@ from ..operators.functions import (
 )
 from ..runtime.config.stream_types import (
     InputStreamConfig,
+    StatementStreamConfig,
     SubStreamConfig,
+    TransactionStreamConfig,
     MapStreamConfig,
     ConvertStreamConfig,
     FilterStreamConfig,
@@ -82,6 +87,13 @@ __all__ = [
     "Input",
     "InputKV",
     "InputStreamConfig",
+    "Statement",
+    "StatementStreamConfig",
+    "Transaction",
+    "TransactionCollector",
+    "TransactionCollectorFunc",
+    "TransactionDecision",
+    "TransactionStreamConfig",
     "SubStream",
     "SubStreamConfig",
     "SubStreamCollector",

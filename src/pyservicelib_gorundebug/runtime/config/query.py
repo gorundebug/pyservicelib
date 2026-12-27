@@ -31,7 +31,10 @@ class PostgreSQLSQLAlchemyDataConnectorConfig(DataConnectorConfig):
 
 
 class QueryEndpointConfig(EndpointConfig):
-    query_operation: Literal['Rows', 'Execute', 'GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject'] = Field(alias='queryOperation')
+    query_operation: Literal['Rows', 'Execute', 'GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject', 'Transaction'] = Field(alias='queryOperation')
+    # Options of the Transaction operation. No level keeps the default of the database.
+    isolation_level: Literal['ReadCommitted', 'RepeatableRead', 'Serializable'] | None = Field(default=None, alias='isolationLevel')
+    read_only: bool = Field(default=False, alias='readOnly', strict=True)
     fetch_size: int = Field(default=256, alias='fetchSize', strict=True, ge=1, le=2147483647)
     sql_file: str | None = Field(default=None, alias='sqlFile')
     bucket: str | None = None

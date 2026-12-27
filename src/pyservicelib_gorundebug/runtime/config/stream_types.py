@@ -231,5 +231,32 @@ class QueryStreamConfig(_TypedStreamConfig):
         return getattr(self._cfg, 'value_type', None)
 
 
+class TransactionStreamConfig(_TypedStreamConfig):
+    """A callable entry whose body runs inside a transaction of its endpoint.
+
+    id_source is the producer of its result, as for SubStream.
+    """
+
+    @property
+    def id_endpoint(self) -> int:
+        return self._require_int('id_endpoint', 'id_endpoint')
+
+    @property
+    def value_type(self) -> str:
+        return self._require_str('value_type', 'value_type')
+
+
+class StatementStreamConfig(_TypedStreamConfig):
+    """One operation on the connection of the current transaction, without an endpoint."""
+
+    @property
+    def value_type(self) -> str:
+        return self._require_str('value_type', 'value_type')
+
+    @property
+    def query_operation(self) -> str:
+        return self._require_str('query_operation', 'query_operation')
+
+
 class CycleLinkStreamConfig(_TypedStreamConfig):
     pass

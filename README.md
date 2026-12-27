@@ -286,3 +286,35 @@ configuration, native acceptance and remaining deployment gates.
 
 [Endpoint lifecycle](docs/endpoint-lifecycle.md) describes Begin rejection, successful completion, result callbacks,
 Query resources, asynchronous delivery and bounded shutdown across connectors.
+
+## Transaction
+
+A `Transaction[T, R]` is called like a SubStream, but its body runs inside a
+transaction of its endpoint. Every `Statement` below it, and every Query of the
+same connector, uses the connection of that transaction; the graph does not pass
+it around. The collector decides how the call ends:
+
+```python
+from pyservicelib_gorundebug.runtime.transaction import TransactionCollectorFunc, TransactionDecision
+
+async def collect(result: Result) -> TransactionDecision:
+    results.append(result)
+    return TransactionDecision.ROLLBACK if result.failed else TransactionDecision.COMMIT
+
+await self.save.consume(order, TransactionCollectorFunc(collect))
+```
+
+The commit is executed after the collector and before `consume` returns, so
+reply to a client after `consume`. `ROLLBACK` is a decision, not an error.
+`CONTINUE` waits for the next result; if the request ends without a decision, or
+the body raises, the transaction is rolled back. Lead a failed Statement through
+its error output to the result, otherwise nothing decides.
+
+Failures of the transaction itself are subclasses of `TransactionError` with the
+original error as the cause. After `TransactionConflict` the call can be
+repeated; after `TransactionOutcomeUnknown` check the data first. The SDK repeats
+nothing by itself and starts no tasks.
+
+A call inside another transaction of the same connector joins it. A Transaction
+cannot be called from a Temporal Workflow, only from an Activity. With
+PostgreSQL the asyncpg driver is required.

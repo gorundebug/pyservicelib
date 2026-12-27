@@ -117,7 +117,7 @@ def runtime_to_stream_app(app: "ServiceApp") -> StreamApp:
     connector_ids = {connector.id for connector in data_connectors}
     endpoint_ids = {endpoint.id for endpoint in endpoints}
     for stream in streams:
-        if stream.type != TransformationType.Query or stream.id_endpoint is None:
+        if stream.type not in (TransformationType.Query, TransformationType.Transaction) or stream.id_endpoint is None:
             continue
         endpoint = app.config.get_endpoint_config_by_id(stream.id_endpoint)
         if endpoint is None:

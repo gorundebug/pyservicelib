@@ -228,6 +228,12 @@ def app_to_yaml(app: StreamApp) -> bytes:
                 eps_node: dict[str, Any] = {}
                 for ep in eps:
                     ep_obj: dict[str, Any] = {"name": ep.name}
+                    for alias, value in (("queryOperation", ep.query_operation), ("isolationLevel", ep.isolation_level),
+                                         ("readOnly", ep.read_only), ("sqlFile", ep.sql_file),
+                                         ("fetchSize", ep.fetch_size), ("bucket", ep.bucket)):
+                        # fetchSize has a default for every endpoint; only a Query uses it.
+                        if value is not None and (alias != "fetchSize" or ep.query_operation == "Rows"):
+                            ep_obj[alias] = value
                     if ep.grpc_method_type is not None:
                         ep_obj["grpcMethodType"] = ep.grpc_method_type.name
                     if ep.http_method_type is not None:
@@ -390,6 +396,8 @@ def app_to_yaml(app: StreamApp) -> bytes:
                         s_node["keyType"] = kt_key
                     if s.id in error_stream_key:
                         s_node["errorStream"] = error_stream_key[s.id]
+                    if s.query_operation is not None:
+                        s_node["queryOperation"] = s.query_operation
                     if s.join_type is not None:
                         s_node["joinType"] = s.join_type.name
                     if s.join_storage is not None:

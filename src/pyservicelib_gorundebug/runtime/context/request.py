@@ -5,11 +5,11 @@
 
 import asyncio
 import os
-from contextvars import ContextVar
+from contextvars import Context as VariablesContext, ContextVar
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Literal
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine, Generator
 
 from .context import Context
 
@@ -171,3 +171,77 @@ def with_priority(priority: int) -> None:
 
 def priority_from_context() -> Optional[int]:
     return request_priority.get()
+
+
+@contextmanager
+def on_request_cancelled(notify: Callable[[], None]):
+    """Call ``notify`` in the event loop if the request is cancelled meanwhile.
+
+    It starts no task: the waiting coroutine is advanced to its first
+    suspension only, and its future calls back.
+    """
+    signal = request_cancelled.get()
+    if signal is None:
+        yield
+        return
+    active = True
+
+    def fired(_: asyncio.Future[Any]) -> None:
+        if active:
+            notify()
+
+    waiting = signal.wait()
+    try:
+        future = waiting.send(None)
+    except StopIteration:
+        notify()
+        yield
+        return
+    future.add_done_callback(fired)
+    try:
+        yield
+    finally:
+        active = False
+        future.remove_done_callback(fired)
+        waiting.close()
+
+
+def request_time_left() -> Optional[float]:
+    """Seconds until the request deadline, or None without a deadline."""
+    deadline = request_deadline.get()
+    if deadline is None:
+        return None
+    now = datetime.now(timezone.utc if deadline.tzinfo is not None else None)
+    return max(0.0, (deadline - now).total_seconds())
+
+
+class InContext[R]:
+    """Await a coroutine in another variables context, in the current task.
+
+    ``Context.run`` covers one synchronous step, so every step of the coroutine
+    is run in it. The context must not be entered already; pass a copy.
+    """
+
+    def __init__(self, context: VariablesContext, coroutine: Coroutine[Any, Any, R]) -> None:
+        self._context = context
+        self._coroutine = coroutine
+
+    def __await__(self) -> Generator[Any, Any, R]:
+        coroutine, run = self._coroutine, self._context.run
+        resume: Callable[[Any], Any] = coroutine.send
+        value: Any = None
+        try:
+            while True:
+                try:
+                    waited = run(resume, value)
+                except StopIteration as finished:
+                    return finished.value
+                try:
+                    value = yield waited
+                    resume = coroutine.send
+                except GeneratorExit:
+                    raise
+                except BaseException as error:
+                    value, resume = error, coroutine.throw
+        finally:
+            run(coroutine.close)

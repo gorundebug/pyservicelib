@@ -4,9 +4,15 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Protocol
+from typing import Any, Protocol
 
 from .metrics import EndpointMetrics
+from .transaction import (
+    BeginTransaction as BeginTransaction, Emissions, NativeTransaction as NativeTransaction,
+    TransactionContext as TransactionContext, TransactionHandler as TransactionHandler, TransactionScope,
+    TransactionStore as TransactionStore, current_transaction, find_transaction,
+    make_transaction_endpoint as make_transaction_endpoint,
+)
 from ..runtime.execution_policy import recording_enabled
 
 from ..runtime.common import CollectFunc, Consumer, TypedQueryStream, SinkStreamContext as StreamContext
@@ -82,6 +88,8 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
         self, stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, T, R, E],
         execute: Callable[[StreamContext[T, R, E], S, T], Awaitable[None]],
         operation_timeout_ms: int = 0,
+        transaction: Callable[[], TransactionScope | None] | None = None,
+        execute_native: Callable[[Any, StreamContext[T, R, E], S, T], Awaitable[None]] | None = None,
     ):
         self._metrics = EndpointMetrics(stream) if stream.environment.metrics.enabled else None
         self._stream = stream
@@ -90,6 +98,8 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
         if isinstance(operation_timeout_ms, bool) or not isinstance(operation_timeout_ms, int) or operation_timeout_ms < 0:
             raise ValueError("Query operation timeout must be a nonnegative integer")
         self._operation_timeout_ms = operation_timeout_ms
+        self._transaction = transaction
+        self._execute_native = execute_native
 
     async def consume(self, value: T) -> None:
         started = self._metrics.begin() if self._metrics is not None else None
@@ -105,6 +115,7 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
         cancelled: asyncio.CancelledError | None = None
         context_cancelled = False
         began = False
+        emissions: Emissions[T, R, E] | None = None
         try:
             # Use the ambient SDK request context unchanged, including its deadline
             # and cancellation signal. Native adapters own interruptible driver I/O.
@@ -116,12 +127,29 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
                     error = RuntimeError(reason)
                     context_cancelled = True
                 if error is None:
-                    async with _request_execution_scope(self._operation_timeout_ms):
-                        await self._execute(sc, begun.state, value)
+                    scope = self._transaction() if self._transaction is not None else None
+                    native = self._execute_native
+                    if scope is None or native is None:
+                        async with _request_execution_scope(self._operation_timeout_ms):
+                            await self._execute(sc, begun.state, value)
+                    else:
+                        emissions = Emissions(sc)
+                        kept = emissions.context
+                        await scope.operation(lambda connection: native(connection, kept, begun.state, value))
             except asyncio.CancelledError as exc:
                 error = cancelled = exc
             except Exception as exc:
                 error = exc
+            if emissions is not None and cancelled is None:
+                # The connection is free now, so the graph behind this operation can
+                # use it. A failure there is not a failure of this operation: it ends
+                # the transaction, as any exception in its body.
+                try:
+                    await emissions.deliver()
+                except BaseException as downstream:
+                    error = downstream
+                    await self._handler.end_request(emissions.closed, downstream, state)
+                    raise
             # Adapter Execute must close its cursor/body before unwinding here.
             # No automatic completion result is generated.
             if began:
@@ -136,13 +164,36 @@ class _EndpointConsumer[S, T, R, E](Consumer[T]):
 def make_endpoint_consumer[S, T, R, E](
     stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, T, R, E],
     execute: Callable[[StreamContext[T, R, E], S, T], Awaitable[None]],
-    *, operation_timeout_ms: int = 0,
+    *, operation_timeout_ms: int = 0, store: object | None = None,
+    execute_native: Callable[[Any, StreamContext[T, R, E], S, T], Awaitable[None]] | None = None,
 ) -> Consumer[T]:
     """Bind native execution; resource startup/stop belongs to the connector.
 
     Execute emits mapped results and releases all native resources before return.
     It must not retry after partial output, retain collectors or detach work.
+    Inside an open transaction of ``store`` the operation joins it and
+    ``execute_native`` runs instead, on the connection of the transaction.
     """
-    consumer = _EndpointConsumer(stream, handler, execute, operation_timeout_ms)
+    consumer = _EndpointConsumer(
+        stream, handler, execute, operation_timeout_ms,
+        transaction=(lambda: find_transaction(store)) if execute_native is not None else None,
+        execute_native=execute_native)
+    stream.set_query_consumer(consumer)
+    return consumer
+
+
+def make_statement_consumer[S, T, R, E](
+    stream: TypedQueryStream[T, R, E], handler: EndpointHandler[S, T, R, E],
+    execute_native: Callable[[Any, StreamContext[T, R, E], S, T], Awaitable[None]],
+) -> Consumer[T]:
+    """Connect a storage operation to a Statement.
+
+    The innermost open transaction of the invocation selects the connection.
+    """
+    async def outside(sc: StreamContext[T, R, E], state: S, value: T) -> None:
+        raise AssertionError("a Statement has no connection of its own")
+
+    consumer = _EndpointConsumer(
+        stream, handler, outside, transaction=lambda: current_transaction(stream.name), execute_native=execute_native)
     stream.set_query_consumer(consumer)
     return consumer

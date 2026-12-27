@@ -40,13 +40,15 @@ class Endpoint(BaseModel):
     id_data_connector: StrictInt = Field(description="ID of the data connector this endpoint belongs to.", alias="idDataConnector", json_schema_extra={"examples": [1]})
     enabled: Optional[StrictBool] = Field(default=None, description="Controls whether an endpoint starts its transport integration. When omitted or false, the endpoint remains in the execution graph but its external transport or scheduler is not started. ")
     tracing_enabled: Optional[StrictBool] = Field(default=None, description="Enables tracing for events admitted by this DataSource endpoint. The current reloadable value is evaluated for every inbound event. DataSink adapters ignore this flag and only propagate tracing already present in the message context. Temporal Activities do not support this flag: they inherit the tracing decision from their caller. For Temporal, this flag is only available on Workflow entrypoints. ", alias="tracingEnabled")
-    query_operation: Optional[StrictStr] = Field(default=None, description="Operation of a Query endpoint. Completion invokes EndRequest with the ordinary result collector; no completion port exists.", alias="queryOperation")
+    query_operation: Optional[StrictStr] = Field(default=None, description="Operation of a Query endpoint. Completion invokes EndRequest with the ordinary result collector; no completion port exists. `Transaction` makes it the endpoint of a Transaction node.", alias="queryOperation")
+    isolation_level: Optional[StrictStr] = Field(default=None, description="Isolation level of a PostgreSQL transaction endpoint. Omitted, the database default applies.", alias="isolationLevel")
+    read_only: Optional[StrictBool] = Field(default=None, description="Opens the transaction of a transaction endpoint as read-only.", alias="readOnly")
     sql_file: Optional[StrictStr] = Field(default=None, description="Optional user-owned parameterized SQL file; omitted when the handler builds the query in code.", alias="sqlFile")
     fetch_size: Optional[Annotated[int, Field(strict=True, ge=1)]] = Field(default=256, description="Native row/page fetch size; not a separate graph queue or concurrency limit.", alias="fetchSize")
     bucket: Optional[StrictStr] = Field(default=None, description="Optional default S3 bucket; the request builder may supply the bucket explicitly.")
     http_method_type: Optional[HTTPMethodType] = Field(default=None, alias="httpMethodType")
     path: Optional[StrictStr] = Field(default=None, description="URL path for HTTP endpoints (e.g. `/api/v1/orders`). Applies to HTTP connectors.")
-    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` entries that the business function of this endpoint may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to a service that uses the endpoint; the handler of that service gets the field. ", alias="idCalls")
+    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` and `Transaction` entries that the business function of this endpoint may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to a service that uses the endpoint; the handler of that service gets the field. ", alias="idCalls")
     function_name: StrictStr = Field(description="Name of the generated Go handler struct for this endpoint.", alias="functionName")
     function_package: Optional[StrictStr] = Field(default=None, description="Subdirectory under the functions package where the generated handler is placed.", alias="functionPackage")
     public_function: Optional[StrictBool] = Field(default=None, description="When true, the generated handler is placed in the shared `pkg/functions` tree and can be imported by other services. When false, it goes into `internal/functions`. ", alias="publicFunction")
@@ -103,7 +105,7 @@ class Endpoint(BaseModel):
     activity_start_to_close_timeout: Optional[Annotated[int, Field(strict=True, ge=1)]] = Field(default=None, description="Temporal Activity start-to-close timeout in milliseconds.", alias="activityStartToCloseTimeout")
     activity_heartbeat_timeout: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Temporal Activity heartbeat timeout in milliseconds; zero disables it.", alias="activityHeartbeatTimeout")
     maximum_attempts: Optional[Annotated[int, Field(strict=True, ge=1)]] = Field(default=None, description="Maximum Temporal Activity attempts including the initial attempt.", alias="maximumAttempts")
-    __properties: ClassVar[List[str]] = ["id", "name", "idDataConnector", "enabled", "tracingEnabled", "queryOperation", "sqlFile", "fetchSize", "bucket", "httpMethodType", "path", "idCalls", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "topic", "subject", "queueName", "exchangeName", "routingKey", "queueType", "exchangeType", "createQueue", "createExchange", "createBinding", "subscriptionName", "subscriptionType", "createSubscription", "subscriptionInitialPosition", "receiverQueueSize", "negativeAckRedeliveryDelayMs", "streamKey", "consumerName", "createConsumerGroup", "groupStartId", "readCount", "readBlockMs", "claimIdleMs", "claimIntervalMs", "consumerCredits", "publisherMaxInFlight", "queueGroup", "streamName", "durableName", "createStream", "createConsumer", "partitions", "createTopic", "replicationFactor", "consumerGroup", "grpcMethodType", "methodName", "schedule", "scheduleId", "timezone", "overlapPolicy", "missedRunPolicy", "taskQueue", "temporalExecutionType", "maxConcurrentActivities", "maxConcurrentWorkflowTasks", "workflowExecutionTimeout", "activityStartToCloseTimeout", "activityHeartbeatTimeout", "maximumAttempts"]
+    __properties: ClassVar[List[str]] = ["id", "name", "idDataConnector", "enabled", "tracingEnabled", "queryOperation", "isolationLevel", "readOnly", "sqlFile", "fetchSize", "bucket", "httpMethodType", "path", "idCalls", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "topic", "subject", "queueName", "exchangeName", "routingKey", "queueType", "exchangeType", "createQueue", "createExchange", "createBinding", "subscriptionName", "subscriptionType", "createSubscription", "subscriptionInitialPosition", "receiverQueueSize", "negativeAckRedeliveryDelayMs", "streamKey", "consumerName", "createConsumerGroup", "groupStartId", "readCount", "readBlockMs", "claimIdleMs", "claimIntervalMs", "consumerCredits", "publisherMaxInFlight", "queueGroup", "streamName", "durableName", "createStream", "createConsumer", "partitions", "createTopic", "replicationFactor", "consumerGroup", "grpcMethodType", "methodName", "schedule", "scheduleId", "timezone", "overlapPolicy", "missedRunPolicy", "taskQueue", "temporalExecutionType", "maxConcurrentActivities", "maxConcurrentWorkflowTasks", "workflowExecutionTimeout", "activityStartToCloseTimeout", "activityHeartbeatTimeout", "maximumAttempts"]
 
     @field_validator('query_operation')
     def query_operation_validate_enum(cls, value):
@@ -111,8 +113,18 @@ class Endpoint(BaseModel):
         if value is None:
             return value
 
-        if value not in set(['Rows', 'Execute', 'GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject']):
-            raise ValueError("must be one of enum values ('Rows', 'Execute', 'GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject')")
+        if value not in set(['Rows', 'Execute', 'GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject', 'Transaction']):
+            raise ValueError("must be one of enum values ('Rows', 'Execute', 'GetObject', 'HeadObject', 'ListObjects', 'PutObject', 'DeleteObject', 'Transaction')")
+        return value
+
+    @field_validator('isolation_level')
+    def isolation_level_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['ReadCommitted', 'RepeatableRead', 'Serializable']):
+            raise ValueError("must be one of enum values ('ReadCommitted', 'RepeatableRead', 'Serializable')")
         return value
 
     @field_validator('subscription_type')

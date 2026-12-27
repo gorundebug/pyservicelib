@@ -4,15 +4,24 @@ from time import perf_counter
 from ..runtime.execution_policy import recording_enabled
 
 
+def _scope(stream):
+    """Label a Query by its endpoint and a Statement, which has none, by the stream."""
+    environment = stream.environment
+    if stream.endpoint_id is None:
+        return environment.metrics.scope("dataquery_statement", {
+            "statement": stream.name, "operation": stream.config.query_operation,
+        })
+    endpoint = environment.config.get_endpoint_config_by_id(stream.endpoint_id)
+    connector = environment.config.get_data_connector_by_id(endpoint.id_data_connector)
+    return environment.metrics.scope("dataquery_endpoint", {
+        "connector": connector.name, "endpoint": endpoint.name,
+        "operation": endpoint.query_operation,
+    })
+
+
 class EndpointMetrics:
     def __init__(self, stream):
-        environment = stream.environment
-        endpoint = environment.config.get_endpoint_config_by_id(stream.endpoint_id)
-        connector = environment.config.get_data_connector_by_id(endpoint.id_data_connector)
-        scope = environment.metrics.scope("dataquery_endpoint", {
-            "connector": connector.name, "endpoint": endpoint.name,
-            "operation": endpoint.query_operation,
-        })
+        scope = _scope(stream)
         self.requests = scope.counter("requests_total", "Admitted Query endpoint requests", {})
         self.results = scope.counter("results_total", "Query result collector emissions, including application completion", {})
         self.errors = scope.counter("failures_total", "Failed Query endpoint requests", {"outcome": "error"})

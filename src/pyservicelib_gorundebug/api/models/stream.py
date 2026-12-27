@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing_extensions import Annotated
 from ..models.join_storage_settings import JoinStorageSettings
@@ -41,14 +41,15 @@ class Stream(BaseModel):
     value_type: Optional[Annotated[str, Field(min_length=1, strict=True)]] = Field(default=None, description="Name of the output message type for this node (e.g. `OrderEvent`). Must match a type defined in `StreamApp.types` or an imported Go type. ", alias="valueType")
     key_type: Optional[Annotated[str, Field(min_length=1, strict=True)]] = Field(default=None, description="Name of the key type produced by a KeyBy node. Must be a comparable type. Join and MultiJoin take their key from their keyed input and do not accept this field. ", alias="keyType")
     id_service: Annotated[int, Field(strict=True, ge=1)] = Field(description="ID of the service this node belongs to.", alias="idService")
-    id_endpoint: Optional[StrictInt] = Field(default=None, description="ID of the associated endpoint. Required for Input, Sink and Query nodes; determines which data connector entry/exit point this node uses. ", alias="idEndpoint")
+    id_endpoint: Optional[StrictInt] = Field(default=None, description="ID of the associated endpoint. Required for Input, Sink, Query and Transaction nodes; determines which data connector entry/exit point this node uses. ", alias="idEndpoint")
+    query_operation: Optional[StrictStr] = Field(default=None, description="Operation of a Statement node. For Query and Transaction nodes the operation belongs to the endpoint.", alias="queryOperation")
     join_type: Optional[JoinType] = Field(default=None, alias="joinType")
     join_storage: Optional[JoinStorageType] = Field(default=None, alias="joinStorage")
     join_storage_config: Optional[JoinStorageSettings] = Field(default=None, alias="joinStorageConfig")
     visual_style: Optional[VisualStyle] = Field(default=None, alias="visualStyle")
     x_pos: Union[StrictFloat, StrictInt] = Field(description="Horizontal position of the node in the visual designer canvas.", alias="xPos")
     y_pos: Union[StrictFloat, StrictInt] = Field(description="Vertical position of the node in the visual designer canvas.", alias="yPos")
-    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` entries that the business function of this node may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to the same service. ", alias="idCalls")
+    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` and `Transaction` entries that the business function of this node may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to the same service. ", alias="idCalls")
     function_name: Optional[StrictStr] = Field(default=None, description="Name of the generated Go struct for this node's business logic implementation. The code generator produces a stub with this name that the developer implements. ", alias="functionName")
     function_package: Optional[StrictStr] = Field(default=None, description="Subdirectory under the functions package where the generated stub is placed (e.g. `handlers`, `transforms`). Omit for the default functions package root. ", alias="functionPackage")
     public_function: Optional[StrictBool] = Field(default=None, description="When true, this node's stub is placed in the shared `pkg/functions` tree (or in a separate module if `functionModule` is set) and can be imported by other services. When false, it goes into the service's `internal/functions` tree. ", alias="publicFunction")
@@ -60,7 +61,17 @@ class Stream(BaseModel):
     duration: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Delay duration in milliseconds. Required on a Delay operator and accepted on no other type; the Delay function may compute a per-element duration in addition to it. ")
     pipeline: Optional[StrictStr] = Field(default=None, description="Stream pipeline name ")
     component: Optional[StrictStr] = Field(default=None, description="Optional visual component name for this concrete stream. Used only for observability; does not define a runtime wrapper or occurrence identity. ")
-    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "idCalls", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
+    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "queryOperation", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "idCalls", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
+
+    @field_validator('query_operation')
+    def query_operation_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['Rows', 'Execute']):
+            raise ValueError("must be one of enum values ('Rows', 'Execute')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -125,6 +136,7 @@ class Stream(BaseModel):
             "keyType": obj.get("keyType"),
             "idService": obj.get("idService"),
             "idEndpoint": obj.get("idEndpoint"),
+            "queryOperation": obj.get("queryOperation"),
             "joinType": obj.get("joinType"),
             "joinStorage": obj.get("joinStorage"),
             "joinStorageConfig": JoinStorageSettings.from_dict(obj["joinStorageConfig"]) if obj.get("joinStorageConfig") is not None else None,
