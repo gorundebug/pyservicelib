@@ -10,7 +10,7 @@ from typing import Any, Protocol
 
 from .metrics import EndpointMetrics
 from ..runtime.common import CollectFunc, SinkStreamContext, Stream
-from ..runtime.config.query import QueryEndpointConfig
+from ..runtime.config import EndpointConfig
 from ..runtime.context.request import InContext, on_request_cancelled, request_context_error, request_time_left
 from ..runtime.environment.log import Logger, err_field, str_field
 from ..runtime.transaction import (
@@ -249,7 +249,7 @@ class Emissions[T, R, E]:
 class _TransactionEndpoint[N: NativeTransaction, S, T, O]:
     def __init__(
         self, stream: TypedTransaction[T, Any], store: TransactionStore[N, O],
-        options: Callable[[QueryEndpointConfig], O], handler: TransactionHandler[S, T, O],
+        options: Callable[[EndpointConfig], O], handler: TransactionHandler[S, T, O],
     ) -> None:
         self._stream = stream
         self._store = store
@@ -279,8 +279,8 @@ class _TransactionEndpoint[N: NativeTransaction, S, T, O]:
         tc = TransactionContext(self._stream, environment.log)
         try:
             endpoint = environment.config.get_endpoint_config_by_id(self._stream.endpoint_id)
-            if not isinstance(endpoint, QueryEndpointConfig):
-                raise ValueError("the endpoint is not configured")
+            if endpoint.query_operation != "Transaction":
+                raise ValueError(f"endpoint {endpoint.name!r} is not a transaction endpoint")
             if endpoint.enabled is False:
                 raise ValueError(f"endpoint {endpoint.name!r} is disabled")
             options = self._options(endpoint)
@@ -418,7 +418,7 @@ class _TransactionEndpoint[N: NativeTransaction, S, T, O]:
 
 def make_transaction_endpoint[N: NativeTransaction, S, T, O](
     stream: TypedTransaction[T, Any], store: TransactionStore[N, O],
-    options: Callable[[QueryEndpointConfig], O], handler: TransactionHandler[S, T, O],
+    options: Callable[[EndpointConfig], O], handler: TransactionHandler[S, T, O],
 ) -> TransactionEndpoint[T]:
     """Connect a store to a Transaction.
 

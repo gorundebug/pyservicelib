@@ -4,7 +4,7 @@ SQLAlchemy executes the statements in AUTOCOMMIT mode, so it neither begins nor
 ends anything by itself; BEGIN, COMMIT and ROLLBACK are plain SQL of this module.
 """
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 import asyncpg
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from ..transaction import BeginTransaction as BeginTransaction, TransactionContext as TransactionContext
 from ..transaction import TransactionHandler as CommonTransactionHandler
 from ..transaction import make_transaction_endpoint as make_common_endpoint
-from ...runtime.config.query import QueryEndpointConfig
+from ...runtime.config import EndpointConfig
 from ...runtime.transaction import (
     TransactionAborted, TransactionCommitFailed, TransactionConflict, TransactionEndpoint, TransactionError,
     TransactionOutcomeUnknown, TypedTransaction,
@@ -195,8 +195,9 @@ class _Store:
                 attempt += 1
 
 
-def _options(config: QueryEndpointConfig) -> TransactionOptions:
-    return TransactionOptions(isolation_level=config.isolation_level, read_only=config.read_only)
+def _options(config: EndpointConfig) -> TransactionOptions:
+    level = cast(IsolationLevel | None, config.isolation_level)  # Checked with the configuration.
+    return TransactionOptions(isolation_level=level, read_only=bool(config.read_only))
 
 
 def make_transaction_endpoint[S, T](

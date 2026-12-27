@@ -15,8 +15,11 @@ from .transaction import (
 )
 from ..runtime.execution_policy import recording_enabled
 
-from ..runtime.common import CollectFunc, Consumer, TypedQueryStream, SinkStreamContext as StreamContext
+from ..runtime.common import CollectFunc, Consumer, SinkStreamContext, TypedQueryStream
 from ..runtime.context.request import request_context_error, request_cancelled, request_deadline
+
+
+StreamContext = SinkStreamContext
 
 
 @asynccontextmanager
