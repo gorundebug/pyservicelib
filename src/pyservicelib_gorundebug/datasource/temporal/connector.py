@@ -225,8 +225,12 @@ def _required_string(obj: Any, name: str) -> str:
 
 
 def _temporal_cron_expression(expression: str) -> str:
-    """Translate the portable five-field DSL cron into Temporal's format."""
-    return "0 " + " ".join(expression.split())
+    """Normalize the five-field DSL cron, which Temporal accepts as is.
+
+    Do not add a seconds field: Temporal reads six fields as minute through
+    year, and only seven fields begin with seconds.
+    """
+    return " ".join(expression.split())
 
 
 def _integer(obj: Any, name: str, default: int = 0) -> int:

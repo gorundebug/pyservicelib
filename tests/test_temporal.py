@@ -177,7 +177,7 @@ async def test_worker_shutdown_joins_every_worker_before_reporting_error() -> No
 
 
 def test_temporal_cron_preserves_portable_minute_semantics() -> None:
-    assert _temporal_cron_expression("  */5   * * * * ") == "0 */5 * * * *"
+    assert _temporal_cron_expression("  */5   * * * * ") == "*/5 * * * *"
 
 
 def test_typed_workflow_request_normalizes_nested_converter_values() -> None:
