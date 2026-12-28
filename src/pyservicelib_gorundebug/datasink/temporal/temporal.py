@@ -91,6 +91,23 @@ class EndpointHandler[HandlerState, T](Protocol):
     ) -> None: ...
 
 
+_HANDLER_METHODS = ("begin_request", "get_message_id", "end_request")
+
+
+def _require_handler(stream: ServiceStream, handler: object) -> None:
+    """Report an incomplete user handler at startup, not on its first request."""
+
+    missing = [
+        name for name in _HANDLER_METHODS if not callable(getattr(handler, name, None))
+    ]
+    if missing:
+        raise TypeError(
+            f"{type(handler).__name__} of Temporal sink {stream.name!r} does not implement "
+            f"{', '.join(missing)}; get_message_id returns the job identity, "
+            "stream_id_from_context() or \"\" by default"
+        )
+
+
 class _DirectEndpointHandler[T]:
     def get_message_id(
         self, stream: ServiceStream, handler_state: None, value: T
@@ -268,6 +285,7 @@ def make_endpoint_consumer[HandlerState, T, E](
 ) -> Consumer[T]:
     """Create a submission-only Temporal endpoint sink."""
 
+    _require_handler(stream, handler)
     endpoint, datasink, connector = _create_endpoint(stream)  # type: ignore[arg-type]
     consumer = _TemporalSinkConsumer[HandlerState, T, object, E](
         endpoint, datasink, connector, stream, handler, stream.serde, None, None, options
@@ -292,6 +310,7 @@ def make_endpoint_consumer_with_result[HandlerState, T, R, E](
 ) -> Consumer[T]:
     """Create a Temporal sink that emits the existing endpoint result."""
 
+    _require_handler(stream, handler)
     endpoint, datasink, connector = _create_endpoint(stream)  # type: ignore[arg-type]
     consumer = _TemporalSinkConsumer[HandlerState, T, R, E](
         endpoint,
