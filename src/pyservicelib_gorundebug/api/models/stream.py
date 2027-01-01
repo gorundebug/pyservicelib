@@ -49,7 +49,11 @@ class Stream(BaseModel):
     visual_style: Optional[VisualStyle] = Field(default=None, alias="visualStyle")
     x_pos: Union[StrictFloat, StrictInt] = Field(description="Horizontal position of the node in the visual designer canvas.", alias="xPos")
     y_pos: Union[StrictFloat, StrictInt] = Field(description="Vertical position of the node in the visual designer canvas.", alias="yPos")
-    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` and `Transaction` entries that the business function of this node may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to the same service. ", alias="idCalls")
+    id_calls: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="IDs of the `SubStream` and `Transaction` entries that the business function of this node may call. It declares a dependency, not dataflow: the generated Dependencies type gets a typed field for each entry, named after it. Each entry must belong to the same service. For a `CallGroup` it is the ordered list of `SubStream` entries that the operator itself calls. ", alias="idCalls")
+    id_requests: Optional[List[Annotated[int, Field(strict=True, ge=1)]]] = Field(default=None, description="Subset of `idCalls` of a `CallGroup` whose argument is built by a method of the function although its type equals the input type. A call with another argument type always has the method. ", alias="idRequests")
+    call_mode: Optional[StrictStr] = Field(default=None, description="How a `CallGroup` starts its calls. Required on that operator and accepted on no other type.", alias="callMode")
+    timeout: Optional[Annotated[int, Field(strict=True, ge=1)]] = Field(default=None, description="Time limit of all calls of a `CallGroup` together, in milliseconds. Required on that operator and accepted on no other type. ")
+    stop_early: Optional[StrictBool] = Field(default=None, description="The function of a `CallGroup` has a method that is asked after every finished call whether the other calls are still needed. Accepted on no other type. ", alias="stopEarly")
     function_name: Optional[StrictStr] = Field(default=None, description="Name of the generated Go struct for this node's business logic implementation. The code generator produces a stub with this name that the developer implements. ", alias="functionName")
     function_package: Optional[StrictStr] = Field(default=None, description="Subdirectory under the functions package where the generated stub is placed (e.g. `handlers`, `transforms`). Omit for the default functions package root. ", alias="functionPackage")
     public_function: Optional[StrictBool] = Field(default=None, description="When true, this node's stub is placed in the shared `pkg/functions` tree (or in a separate module if `functionModule` is set) and can be imported by other services. When false, it goes into the service's `internal/functions` tree. ", alias="publicFunction")
@@ -61,7 +65,7 @@ class Stream(BaseModel):
     duration: Optional[Annotated[int, Field(strict=True, ge=0)]] = Field(default=None, description="Delay duration in milliseconds. Required on a Delay operator and accepted on no other type; the Delay function may compute a per-element duration in addition to it. ")
     pipeline: Optional[StrictStr] = Field(default=None, description="Stream pipeline name ")
     component: Optional[StrictStr] = Field(default=None, description="Optional visual component name for this concrete stream. Used only for observability; does not define a runtime wrapper or occurrence identity. ")
-    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "queryOperation", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "idCalls", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
+    __properties: ClassVar[List[str]] = ["id", "name", "idSource", "idSources", "type", "valueType", "keyType", "idService", "idEndpoint", "queryOperation", "joinType", "joinStorage", "joinStorageConfig", "visualStyle", "xPos", "yPos", "idCalls", "idRequests", "callMode", "timeout", "stopEarly", "functionName", "functionPackage", "publicFunction", "functionDescription", "functionInitializerGroup", "functionModule", "ttl", "renewTTL", "duration", "pipeline", "component"]
 
     @field_validator('query_operation')
     def query_operation_validate_enum(cls, value):
@@ -71,6 +75,16 @@ class Stream(BaseModel):
 
         if value not in set(['Rows', 'Execute']):
             raise ValueError("must be one of enum values ('Rows', 'Execute')")
+        return value
+
+    @field_validator('call_mode')
+    def call_mode_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['Parallel', 'Sequential']):
+            raise ValueError("must be one of enum values ('Parallel', 'Sequential')")
         return value
 
     model_config = ConfigDict(
@@ -144,6 +158,10 @@ class Stream(BaseModel):
             "xPos": obj.get("xPos"),
             "yPos": obj.get("yPos"),
             "idCalls": obj.get("idCalls"),
+            "idRequests": obj.get("idRequests"),
+            "callMode": obj.get("callMode"),
+            "timeout": obj.get("timeout"),
+            "stopEarly": obj.get("stopEarly"),
             "functionName": obj.get("functionName"),
             "functionPackage": obj.get("functionPackage"),
             "publicFunction": obj.get("publicFunction"),

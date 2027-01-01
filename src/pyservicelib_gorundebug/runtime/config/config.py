@@ -63,6 +63,7 @@ transformation_name_map = {
     TransformationType.When: "when",
     TransformationType.Transaction: "transaction",
     TransformationType.Statement: "statement",
+    TransformationType.CallGroup: "callGroup",
 }
 
 class ConfigSettings:
@@ -101,6 +102,7 @@ class StreamConfig(Stream, ConfigurationProperties):
                 self.type == TransformationType.SubStream or
                 self.type == TransformationType.Transaction or
                 self.type == TransformationType.Map or
+                self.type == TransformationType.CallGroup or
                 self.type == TransformationType.Convert or
                 self.type == TransformationType.Join or
                 self.type == TransformationType.MultiJoin or
@@ -670,6 +672,11 @@ class ServiceAppConfig(StreamApp, Config, ConfigurationProperties):
         from .stream_types import StatementStreamConfig
         cfg = self.get_stream_config_by_name(name)
         return StatementStreamConfig(cfg) if cfg is not None else None
+
+    def get_call_group_stream_config(self, name: str):
+        from .stream_types import CallGroupStreamConfig
+        cfg = self.get_stream_config_by_name(name)
+        return CallGroupStreamConfig(cfg) if cfg is not None else None
 
     def get_cycle_link_stream_config(self, name: str):
         from .stream_types import CycleLinkStreamConfig

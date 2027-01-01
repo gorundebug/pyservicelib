@@ -11,6 +11,8 @@ from ..operators.flatmap import FlatMapStream as FlatMap
 from ..operators.flatmapiterable import FlatMapIterableStream as FlatMapIterable
 from ..operators.input import InputStream as Input, InputKVStream as InputKV
 from ..operators.substream import SubStream
+from ..operators.callgroup import CallGroupStream as CallGroup, CallGroupFunction, GroupCall, make_group_call, make_ordered_group_call
+from ..runtime.call_group import CallResult, CallNotStarted, CallNotFinished, CallGroupStopped
 from ..runtime.common import SubStreamCollector, SubStreamCollectorFunc
 from ..operators.join import JoinStream as Join, JoinLink
 from ..operators.keyby import KeyByStream as KeyBy
@@ -44,6 +46,7 @@ from ..operators.functions import (
 from ..runtime.config.stream_types import (
     InputStreamConfig,
     StatementStreamConfig,
+    CallGroupStreamConfig,
     SubStreamConfig,
     TransactionStreamConfig,
     MapStreamConfig,
@@ -87,6 +90,16 @@ __all__ = [
     "Input",
     "InputKV",
     "InputStreamConfig",
+    "CallGroup",
+    "CallGroupStreamConfig",
+    "CallGroupFunction",
+    "GroupCall",
+    "make_group_call",
+    "make_ordered_group_call",
+    "CallResult",
+    "CallNotStarted",
+    "CallNotFinished",
+    "CallGroupStopped",
     "Statement",
     "StatementStreamConfig",
     "Transaction",

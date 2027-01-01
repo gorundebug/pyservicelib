@@ -22,6 +22,7 @@ from .stream_types import (
     QueryStreamConfig as QueryStreamConfig,
     TransactionStreamConfig as TransactionStreamConfig,
     StatementStreamConfig as StatementStreamConfig,
+    CallGroupStreamConfig as CallGroupStreamConfig,
     CycleLinkStreamConfig as CycleLinkStreamConfig,
     CaseStreamConfig as CaseStreamConfig,
     WhenStreamConfig as WhenStreamConfig,

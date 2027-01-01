@@ -258,5 +258,23 @@ class StatementStreamConfig(_TypedStreamConfig):
         return self._require_str('query_operation', 'query_operation')
 
 
+class CallGroupStreamConfig(_TypedStreamConfig):
+    @property
+    def value_type(self) -> str:
+        return self._require_str("value_type", "value_type")
+
+    @property
+    def call_mode(self) -> str:
+        return self._require_str("call_mode", "call_mode")
+
+    @property
+    def timeout(self) -> int:
+        return self._require_int("timeout", "timeout")
+
+    @property
+    def stop_early(self) -> bool:
+        return bool(self._cfg.stop_early)
+
+
 class CycleLinkStreamConfig(_TypedStreamConfig):
     pass
