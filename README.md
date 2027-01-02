@@ -180,6 +180,8 @@ in parallel or in declaration order. It collects the first result of each call
 under one shared timeout, then invokes a single results function. Optional early
 stopping cancels the group context and skips calls that have not started.
 The operator registers its calls automatically.
+`Parallel` overlaps waiting for I/O; the calls share one event loop, so computations
+still run one after another.
 
 See the [CallGroup guide](https://gorundebug.com/help/streams/call-group) for the
 configuration, typed callbacks, and runtime restrictions.

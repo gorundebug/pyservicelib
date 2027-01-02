@@ -104,3 +104,60 @@ async def test_context_end_during_request_marks_call_not_started(stop_early):
     assert result.first.ok()
     assert isinstance(result.second.err, CallNotStarted)
     assert isinstance(result.second.err.__cause__, CallGroupStopped if stop_early else TimeoutError)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["Parallel", "Sequential"])
+@pytest.mark.parametrize("stop_early", [False, True])
+async def test_running_call_reports_why_the_group_ended(mode, stop_early):
+    async def no_result(_, value, out):
+        await asyncio.sleep(0.01)
+    _, _, invoke = await fixture(mode, 50, no_result, stop_early=stop_early)
+    result = await invoke(10)
+    assert result.first.ok()
+    if not stop_early:
+        assert isinstance(result.second.err, TimeoutError)
+    elif mode == "Parallel":
+        assert isinstance(result.second.err, CallGroupStopped)
+    else:
+        assert isinstance(result.second.err, CallNotStarted)
+
+
+@pytest.mark.asyncio
+async def test_request_error_fails_only_its_call():
+    refused = ValueError("no such shop")
+
+    async def request(value):
+        raise refused
+    for mode in ("Parallel", "Sequential"):
+        _, _, invoke = await fixture(mode, 1000, echo, request)
+        result = await invoke(3)
+        assert result.first.ok()
+        assert result.second.err is refused
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["Parallel", "Sequential"])
+async def test_done_error_reaches_the_caller_unchanged(mode):
+    _, operator, invoke = await fixture(mode, 1000, echo, stop_early=True)
+
+    def done(value, results):
+        raise LookupError("done failed")
+    operator._done = done
+    with pytest.raises(LookupError, match="done failed"):
+        await invoke(1)
+
+
+@pytest.mark.asyncio
+async def test_reload_changes_mode_and_timeout_and_refuses_an_invalid_one():
+    async def request(value, done):
+        return value + done.first.value
+    env, operator, invoke = await fixture("Sequential", 1000, echo, request, ordered=True)
+    stream = next(s for s in env.config.config.streams if s.id == 6)
+    stream.call_mode = "Parallel"
+    assert operator.verify_config(env.config.config) is not None
+    stream.call_mode, stream.timeout = "Sequential", 20
+    assert operator.verify_config(env.config.config) is None
+    operator.apply_config(env.config.config)
+    assert operator._settings.timeout.total_seconds() == 0.02
+    assert (await invoke(4)).second.value == 8

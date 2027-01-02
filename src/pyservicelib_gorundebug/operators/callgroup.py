@@ -37,7 +37,8 @@ class _GroupContext:
             return CallGroupStopped("call group was stopped by its function")
         if self.parent_cancelled is not None and self.parent_cancelled.is_set():
             return asyncio.CancelledError("request cancelled")
-        if datetime.now(timezone.utc) >= self.deadline:
+        # The timer may be first to notice the deadline: it does not use this clock.
+        if self.cancelled.is_set() or datetime.now(timezone.utc) >= self.deadline:
             return TimeoutError("call group deadline exceeded")
         return None
 
@@ -47,11 +48,12 @@ class _GroupContext:
 
 
 def _call_failure(context: _GroupContext, error: BaseException) -> BaseException:
-    if context.stopped:
-        stopped = CallGroupStopped("call group was stopped by its function")
-        stopped.__cause__ = error
-        return stopped
-    return error
+    """Tell why the group ended; a SubStream reports any end as a cancellation."""
+    reason = context.error()
+    if reason is None or isinstance(reason, asyncio.CancelledError):
+        return error
+    reason.__cause__ = error
+    return reason
 
 
 @dataclass(frozen=True)
@@ -220,9 +222,16 @@ class CallGroupStream[T, S, R](TypedTransformConsumedStream[T, R]):
                     for call in self._calls:
                         await call.run(context, value, results, finish)
                 else:
-                    async with asyncio.TaskGroup() as tasks:
-                        for call in self._calls:
-                            tasks.create_task(call.run(context, value, results, finish))
+                    failure: BaseException | None = None
+                    try:
+                        async with asyncio.TaskGroup() as tasks:
+                            for call in self._calls:
+                                tasks.create_task(call.run(context, value, results, finish))
+                    except BaseExceptionGroup as failures:
+                        failure = failures.exceptions[0]
+                    if failure is not None:
+                        # The caller gets the same exception as from sequential calls.
+                        raise failure
             finally:
                 timer.cancel()
                 request_cancelled.reset(cancel_token)
